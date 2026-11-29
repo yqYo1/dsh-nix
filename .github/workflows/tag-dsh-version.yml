@@ -45,8 +45,10 @@ jobs:
           git config gpg.format ssh
           git config user.signingkey "$HOME/.ssh/dsh-tag-signing"
           mkdir -p "$HOME/.ssh"
-          printf '%s <%s> %s\n' \
-            "$DSH_TAG_SIGNER_NAME" "$DSH_TAG_SIGNER_EMAIL" \
+          # allowed_signers principals cannot contain spaces.  The principal
+          # is not part of GitHub's tagger identity; it only names the key for
+          # the local `git tag -v` check.
+          printf 'yaYoi %s\n' \
             "$(ssh-keygen -y -f "$HOME/.ssh/dsh-tag-signing")" \
             > "$HOME/.ssh/allowed_signers"
           git config gpg.ssh.allowedSignersFile "$HOME/.ssh/allowed_signers"
