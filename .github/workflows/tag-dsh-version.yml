@@ -20,6 +20,12 @@ concurrency:
 jobs:
   tag:
     runs-on: ubuntu-latest
+    env:
+      # The signing key's public half must be registered as a Signing Key on
+      # this account.  A CI-only key that is not attached to a GitHub account
+      # produces a valid SSH signature but an "Unverified" badge.
+      DSH_TAG_SIGNER_NAME: yaYoi
+      DSH_TAG_SIGNER_EMAIL: 52419113+yqYo1@users.noreply.github.com
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -39,7 +45,9 @@ jobs:
           git config gpg.format ssh
           git config user.signingkey "$HOME/.ssh/dsh-tag-signing"
           mkdir -p "$HOME/.ssh"
-          printf 'github-actions[bot] %s\n' "$(ssh-keygen -y -f "$HOME/.ssh/dsh-tag-signing")" \
+          printf '%s <%s> %s\n' \
+            "$DSH_TAG_SIGNER_NAME" "$DSH_TAG_SIGNER_EMAIL" \
+            "$(ssh-keygen -y -f "$HOME/.ssh/dsh-tag-signing")" \
             > "$HOME/.ssh/allowed_signers"
           git config gpg.ssh.allowedSignersFile "$HOME/.ssh/allowed_signers"
       - name: Retag the pinned dsh version
@@ -48,8 +56,8 @@ jobs:
           version=$(sed -n 's/^[[:space:]]*version = "\([^"]*\)";/\1/p' pkgs/dsh.nix | head -n1)
           test -n "$version" || { echo "dsh version not found in pkgs/dsh.nix" >&2; exit 1; }
           tag="dsh-$version"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "$DSH_TAG_SIGNER_NAME"
+          git config user.email "$DSH_TAG_SIGNER_EMAIL"
           git tag -f -s "$tag" -m "dsh $version" "$GITHUB_SHA"
           git tag -v "$tag"
           git push --force origin "refs/tags/$tag"
