@@ -367,7 +367,10 @@ function main(): void {
     if (seen.has(resolved.name))
       fail(`plugin packageNames must be unique (duplicate ${resolved.name})`);
     seen.add(resolved.name);
-    dependencies[resolved.name] = resolved.root;
+    // Do not persist the Nix store path in the npm manifest.  The profile
+    // node_modules link remains the runtime resolution; a store path here
+    // makes the manifest non-portable and invalidates it on every rebuild.
+    dependencies[resolved.name] = "*";
     const destination = path.join(options.out, "node_modules", resolved.name);
     if (meta.explicitPatch === null || meta.explicitPatch === "") {
       symlink(resolved.root, destination);
