@@ -92,11 +92,7 @@
       overlay =
         final: _prev:
         let
-          patchedAddon =
-            if final.stdenv.hostPlatform.system == "x86_64-linux" then
-              final.callPackage ./pkgs/node-addon-require-builtin.nix { }
-            else
-              null;
+          patchedAddon = final.callPackage ./pkgs/node-addon-require-builtin.nix { };
         in
         {
           inherit patchedAddon;
@@ -129,11 +125,7 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          patchedAddon =
-            if system == "x86_64-linux" then
-              pkgs.callPackage ./pkgs/node-addon-require-builtin.nix { }
-            else
-              null;
+          patchedAddon = pkgs.callPackage ./pkgs/node-addon-require-builtin.nix { };
           dshPackage = pkgs.callPackage ./pkgs/dsh.nix {
             src = dsh;
             fetchPnpmDeps = fetchPnpmDepsFor system;
@@ -145,6 +137,7 @@
           # keeps `nix build` and `nix run .` useful without an attribute.
           default = dshPackage;
           dsh = dshPackage;
+          patched-addon = patchedAddon;
 
         }
       );

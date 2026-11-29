@@ -445,15 +445,13 @@ in
         nativeBuildInputs = [ pkgs.gnugrep ];
       }
       ''
-        if [ "$(uname -m)" = "x86_64" ]; then
-          if grep -aq -- '--expose-internals' ${dshPackage}/bin/dsh; then
-            echo "runtime wrapper still exposes Node internals" >&2
-            exit 1
-          fi
-          if grep -aq 'dsh-builtin-compat.cjs' ${dshPackage}/bin/dsh; then
-            echo "runtime wrapper still preloads the compat shim" >&2
-            exit 1
-          fi
+        if grep -aq -- '--expose-internals' ${dshPackage}/bin/dsh; then
+          echo "runtime wrapper still exposes Node internals" >&2
+          exit 1
+        fi
+        if grep -aq 'dsh-builtin-compat.cjs' ${dshPackage}/bin/dsh; then
+          echo "runtime wrapper still preloads the compat shim" >&2
+          exit 1
         fi
         touch "$out"
       '';

@@ -22,12 +22,28 @@ let
   # the pinned rev instead — the dsh build script honours
   # DSH_CLIENT_COMMIT_HASH and skips the git call entirely.
   dshCommitHash = src.rev or (throw "dsh.nix: source has no .rev to embed as DSH_CLIENT_COMMIT_HASH");
-  pnpmDeps = fetchPnpmDeps {
-    pname = "deepseek-harness";
-    inherit version src;
-    fetcherVersion = 4;
-    hash = "sha256-dJNfmdcjq6UOvxeAvUSRtgLGxqcF6TVSFrEEh5gBi+k=";
-  };
+  pnpmDeps = fetchPnpmDeps (
+    {
+      pname = "deepseek-harness";
+      inherit version src;
+      fetcherVersion = 4;
+      hash =
+        if stdenv.hostPlatform.isAarch64 then
+          "sha256-G0xDLFBqZ1zQ6ihzEgzEYS62oLpXwuM0EtIGTVzA77w="
+        else
+          "sha256-dJNfmdcjq6UOvxeAvUSRtgLGxqcF6TVSFrEEh5gBi+k=";
+    }
+    // lib.optionalAttrs stdenv.hostPlatform.isAarch64 {
+      prePnpmInstall = ''
+        cat >> pnpm-workspace.yaml <<'DSH_ARCHES'
+        supportedArchitectures:
+          os: [linux]
+          cpu: [arm64]
+          libc: [glibc]
+        DSH_ARCHES
+      '';
+    }
+  );
 
   # Build-time closure: devDependencies, TypeScript, node-gyp and tests are
   # all legitimate here.  Its output is the complete built workspace used by
@@ -172,6 +188,13 @@ stdenv.mkDerivation {
     chmod -R u+w "$out"
     pnpm --dir "$out" --recursive --prod install --offline --frozen-lockfile \
       --ignore-scripts --config.confirm-modules-purge=false
+    # The dsh source carries a native workspace package per platform.  Only
+    # the host one is a runtime dependency; remove the other after the
+    # production install so the output matches the declared target.
+    other_native="${if stdenv.hostPlatform.isAarch64 then "linux-x64" else "linux-arm64"}"
+    rm -rf "$out/native/system/packages/$other_native"
+    find "$out" -type d -path "*/prebuilds/$other_native" -prune -exec rm -rf {} +
+    find "$out" -type l -lname "*$other_native*" -delete
     # Remove test-runner views that the production install may have carried
     # through the package-local pnpm layout.
     find "$out" -path '*/node_modules/.pnpm/*' \
