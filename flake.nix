@@ -89,12 +89,23 @@
       # `pkgs.dsh` for any consumer applying the overlay.  The deps FOD is
       # built from the pinned fetch support so this path keeps the hash
       # valid under consumer nixpkgs overrides.
-      overlay = final: _prev: {
-        dsh = final.callPackage ./pkgs/dsh.nix {
-          src = dsh;
-          fetchPnpmDeps = fetchPnpmDepsFor final.stdenv.hostPlatform.system;
+      overlay =
+        final: _prev:
+        let
+          patchedAddon =
+            if final.stdenv.hostPlatform.system == "x86_64-linux" then
+              final.callPackage ./pkgs/node-addon-require-builtin.nix { }
+            else
+              null;
+        in
+        {
+          inherit patchedAddon;
+          dsh = final.callPackage ./pkgs/dsh.nix {
+            src = dsh;
+            fetchPnpmDeps = fetchPnpmDepsFor final.stdenv.hostPlatform.system;
+            inherit patchedAddon;
+          };
         };
-      };
     in
     {
       inherit
@@ -118,9 +129,15 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          patchedAddon =
+            if system == "x86_64-linux" then
+              pkgs.callPackage ./pkgs/node-addon-require-builtin.nix { }
+            else
+              null;
           dshPackage = pkgs.callPackage ./pkgs/dsh.nix {
             src = dsh;
             fetchPnpmDeps = fetchPnpmDepsFor system;
+            inherit patchedAddon;
           };
         in
         {
