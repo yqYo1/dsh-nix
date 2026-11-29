@@ -19,7 +19,7 @@
   # everything else still builds with the consumer's nixpkgs.  Do NOT add
   # `follows` to this input — that reintroduces the fixed-output mismatch.
   inputs.nixpkgs-fetch.url = "github:NixOS/nixpkgs/a7868a727837f3c09cee2ce0ca671c76b1589fed";
-  inputs.systems.url = "github:nix-systems/default";
+  inputs.systems.url = "github:nix-systems/default-linux";
   inputs.treefmt-nix = {
     url = "github:numtide/treefmt-nix";
     inputs.nixpkgs.follows = "nixpkgs";
@@ -40,8 +40,8 @@
     }:
     let
       inherit (nixpkgs) lib;
-      # Official support is Linux-only; Darwin is not built or tested here.
-      supportedSystems = lib.filter (system: lib.hasSuffix "linux" system) (import systems);
+      # Linux-only system declarations come from the dedicated nix-systems set.
+      supportedSystems = import systems;
       forAllSystems = f: lib.genAttrs supportedSystems f;
       treefmtEval = forAllSystems (
         system: treefmt-nix.lib.evalModule nixpkgs.legacyPackages.${system} ./treefmt.nix
