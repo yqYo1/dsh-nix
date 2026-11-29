@@ -188,7 +188,11 @@ stdenv.mkDerivation {
     # under .pnpm only, so expose the single installed copy at the runtime
     # root; package-local imports then resolve through Node's lookup.
     zod_dir=$(find "$out/node_modules/.pnpm" -maxdepth 1 -type d -name 'zod@*' -print | sort -V | tail -1)
-    if [ -n "$zod_dir" ]; then
+    if [ -z "$zod_dir" ]; then
+      echo "dsh runtime: zod is missing from the production dependency closure" >&2
+      exit 1
+    fi
+    if [ ! -e "$out/node_modules/zod" ] && [ ! -L "$out/node_modules/zod" ]; then
       ln -s ".pnpm/$(basename "$zod_dir")/node_modules/zod" "$out/node_modules/zod"
     fi
 
