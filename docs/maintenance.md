@@ -29,12 +29,14 @@ bypass protection.
 
 ## check-profile
 
-`scripts/check-profile.ts` boots a composed profile with dsh's own `boot()`
-and disposes it. A non-zero exit means the tree failed to settle or an entry
-stayed pending/failed; a requested app exit is recorded and fails the check.
-It mirrors the pinned `apps/cli/src/profile-boot.ts` sequence without a heal
-step. It checks boot and disposal only; it does not prove that a plugin did not
-schedule fire-and-forget work.
+`scripts/check-profile.ts` calls the installed launcher's public
+`runProfile()` entrypoint with the same layered process/project/user
+environment, forwards the supplied app arguments, and disposes the returned
+tree. A non-zero exit means the profile could not compose or boot, the tree
+could not be disposed, or the app requested a non-zero exit. It intentionally does not import
+`packages/boot/app-boot` internals or reproduce the launcher's boot sequence;
+the installed launcher is the contract being exercised. The check proves boot
+and disposal, not that a plugin avoided fire-and-forget work.
 
 Usage: `check-profile <dsh-install> <profile-name> <dsh-home> [args...]`. The compiled entry point is `check-profile.mjs`.
 See [TESTING.md](../TESTING.md) for how the checks invoke it.
