@@ -5,6 +5,7 @@
   profileTemplates,
   inBoxNames,
   onDemandBundles,
+  onDemandPackages ? { },
   buildPkgs,
 }:
 let
@@ -83,6 +84,7 @@ let
       profile = declaration;
       install = cfg.package;
       profileMeta = cfg.package.profileMeta or null;
+      bundlePaths = onDemandPackages;
       catalogNames = inBoxNames;
     }
   ) declarations;

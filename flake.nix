@@ -82,6 +82,10 @@
           ;
         buildPkgsFor = system: nixpkgs.legacyPackages.${system};
         dshPackageFor = system: self.packages.${system}.dsh;
+        onDemandPackagesFor = system: {
+          "@deepseek-ai/dsh-subagent-codex" = self.packages.${system}.dshBundleCodex;
+          "@deepseek-ai/dsh-subagent-claude-code" = self.packages.${system}.dshBundleClaudeCode;
+        };
         dshSrc = dsh;
         inherit fetchPnpmDepsFor;
       };

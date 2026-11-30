@@ -795,8 +795,12 @@ in
       };
       artifact = profilesLib.buildProfile {
         inherit pkgs profile;
-        install = dshPackage;
+        install = null;
         inherit (dshPackage) profileMeta;
+        bundlePaths = {
+          "@deepseek-ai/dsh-subagent-codex" = dshBundleCodex;
+          "@deepseek-ai/dsh-subagent-claude-code" = dshBundleClaudeCode;
+        };
       };
     in
     pkgs.runCommand "dsh-profile-official-on-demand-check"
@@ -824,8 +828,10 @@ in
           echo "profile-official-on-demand: artifact references dshBuild.out instead of dsh.out" >&2
           exit 1
         fi
-        find ${artifact} -type l -lname "*${dshPackage}*" -print -quit | grep -q . \
-          || { echo "profile-official-on-demand: artifact has no dsh.out symlink" >&2; exit 1; }
+        find ${artifact} -type l -lname "*${dshBundleCodex}*" -print -quit | grep -q . \
+          || { echo "profile-official-on-demand: artifact has no codex bundle symlink" >&2; exit 1; }
+        find ${artifact} -type l -lname "*${dshBundleClaudeCode}*" -print -quit | grep -q . \
+          || { echo "profile-official-on-demand: artifact has no Claude bundle symlink" >&2; exit 1; }
         if ! ${pkgs.nodejs}/bin/node --expose-internals \
           --require ${dshPackage}/lib/dsh-builtin-compat.cjs \
           ${checkProfile}/bin/check-profile.mjs \
