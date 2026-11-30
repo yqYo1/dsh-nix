@@ -548,6 +548,53 @@ in
         touch "$out"
       '';
 
+  # Execute the real headless runner (not only its disabled boot path) in
+  # an environment with no model credentials.  The runner must reach its
+  # credential validation and exit without any network egress; a guard hit or
+  # a boot hang means the runner path is not covered by the no-network contract.
+  profile-runner-no-network =
+    pkgs.runCommand "dsh-profile-runner-no-network-check"
+      {
+        nativeBuildInputs = [
+          pkgs.coreutils
+          pkgs.nodejs
+        ];
+      }
+      ''
+        home="$TMPDIR/home"
+        mkdir -p "$home/profiles"
+        cp -a ${headlessArtifact} "$home/profiles/headless"
+        chmod -R u+w "$home/profiles/headless"
+        set +e
+        # Strip ambient model credentials: this fixture must reach the
+        # credential-validation path deterministically, not inherit a
+        # developer/CI key or base URL.
+        env -u DEEPSEEK_API_KEY -u DEEPSEEK_BASE_URL \
+          NODE_OPTIONS="--require ${./fixtures/no-net-guard.cjs}" \
+          DSH_HOME="$home" timeout 30 ${dshPackage}/bin/dsh \
+          --profile headless "runner no-network smoke" \
+          > "$TMPDIR/runner.log" 2>&1
+        rc=$?
+        set -e
+        if [ "$rc" -eq 124 ]; then
+          cat "$TMPDIR/runner.log" >&2
+          echo "profile-runner-no-network: runner hung instead of settling" >&2
+          exit 1
+        fi
+        if [ "$rc" -ne 1 ]; then
+          cat "$TMPDIR/runner.log" >&2
+          echo "profile-runner-no-network: expected credential failure exit 1 (got $rc)" >&2
+          exit 1
+        fi
+        grep -q 'MISSING_CREDENTIAL' "$TMPDIR/runner.log" \
+          || { cat "$TMPDIR/runner.log" >&2; exit 1; }
+        if grep -Eq 'NETWORK_FORBIDDEN|did not activate|ERR_MODULE_NOT_FOUND|Cannot find package' "$TMPDIR/runner.log"; then
+          cat "$TMPDIR/runner.log" >&2
+          exit 1
+        fi
+        touch "$out"
+      '';
+
   # Optional official bundles need no packaging: base + web-app plus two
   # experimental bundles (session-search, the worktree tool) must boot
   # exactly like the plain web profile.
