@@ -137,6 +137,21 @@
           # keeps `nix build` and `nix run .` useful without an attribute.
           default = dshPackage;
           dsh = dshPackage;
+          dshBundleCodex = pkgs.callPackage ./pkgs/dsh-bundle.nix {
+            dsh = dshPackage;
+            dshBuild = dshPackage.dev;
+            name = "@deepseek-ai/dsh-subagent-codex";
+            packagePath = "packages/subagent/subagent-codex";
+          };
+          dshBundleClaudeCode = pkgs.callPackage ./pkgs/dsh-bundle.nix {
+            dsh = dshPackage;
+            dshBuild = dshPackage.dev;
+            name = "@deepseek-ai/dsh-subagent-claude-code";
+            packagePath = "packages/subagent/subagent-claude-code";
+            extraProviderPaths = [
+              "node_modules/.pnpm/node_modules/@anthropic-ai/claude-agent-sdk-linux-x64"
+            ];
+          };
           patched-addon = patchedAddon;
 
         }

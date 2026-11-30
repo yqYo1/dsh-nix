@@ -11,6 +11,8 @@ let
   inherit (dshNix) officialBundles;
   dshSrc = dshNix.inputs.dsh;
   dshPackage = dshNix.packages.${system}.dsh;
+  dshBundleCodex = dshNix.packages.${system}.dshBundleCodex;
+  dshBundleClaudeCode = dshNix.packages.${system}.dshBundleClaudeCode;
   checkProfile = pkgs.callPackage (rootSrc + "/scripts/check-profile.nix") { };
 
   # The official on-demand bundles are not installation dependencies, but
@@ -893,4 +895,26 @@ in
           || { cat "$TMPDIR/check.log" >&2; exit 1; }
         touch "$out"
       '';
+  # Per-on-demand-bundle Nix packages.  They are separate store paths and
+  # reference core dsh packages, never dshBuild.out.
+  bundle-packages =
+    pkgs.runCommand "dsh-bundle-packages-check"
+      {
+        nativeBuildInputs = [ pkgs.jq ];
+        inherit dshPackage dshBundleCodex dshBundleClaudeCode;
+      }
+      ''
+        test "$(jq -r .name "$dshBundleCodex/package.json")" = "@deepseek-ai/dsh-subagent-codex"
+        test "$(jq -r .name "$dshBundleClaudeCode/package.json")" = "@deepseek-ai/dsh-subagent-claude-code"
+        test -x "$dshBundleCodex/node_modules/.pnpm/@openai+codex@0.153.4/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex"
+        test -x "$dshBundleClaudeCode/node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/claude"
+        test "$(readlink "$dshBundleCodex/node_modules/@deepseek-ai/dsh-brand")" = "$dshPackage/packages/util/brand"
+        test "$(readlink "$dshBundleClaudeCode/node_modules/@deepseek-ai/dsh-tool-subagent")" = "$dshPackage/packages/subagent/tool-subagent"
+        if find "$dshBundleCodex" "$dshBundleClaudeCode" -type l -lname '*dsh-build*' -print -quit | grep -q .; then
+          echo "bundle-packages: bundle references dshBuild.out" >&2
+          exit 1
+        fi
+        touch "$out"
+      '';
+
 }
