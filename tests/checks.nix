@@ -621,6 +621,57 @@ in
         touch "$out"
       '';
 
+  # Successful runner path: a local Messages/SSE provider supplies one
+  # deterministic answer.  This is deliberately separate from the strict
+  # no-network failure check; the mock listens only on loopback and the
+  # configured provider URL is that loopback endpoint.
+  profile-runner-success =
+    pkgs.runCommand "dsh-profile-runner-success-check"
+      {
+        nativeBuildInputs = [
+          pkgs.coreutils
+          pkgs.nodejs
+        ];
+      }
+      ''
+        home="$TMPDIR/home"
+        mkdir -p "$home/profiles"
+        cp -a ${headlessArtifact} "$home/profiles/headless"
+        chmod -R u+w "$home/profiles/headless"
+        node ${./fixtures/mock-llm-server.mjs} > "$TMPDIR/mock.log" 2>&1 &
+        mock_pid=$!
+        trap 'kill "$mock_pid" 2>/dev/null || true' EXIT
+        base=""
+        for _ in $(seq 1 100); do
+          base=$(sed -n '1p' "$TMPDIR/mock.log")
+          [ -n "$base" ] && break
+          sleep 0.1
+        done
+        if [ -z "$base" ]; then
+          cat "$TMPDIR/mock.log" >&2
+          echo "profile-runner-success: mock provider did not start" >&2
+          exit 1
+        fi
+        set +e
+        DEEPSEEK_BASE_URL="$base/v1" DEEPSEEK_API_KEY="mock-key" \
+          DSH_HOME="$home" timeout 30 ${dshPackage}/bin/dsh \
+          --profile headless "say mock" > "$TMPDIR/runner.log" 2>&1
+        rc=$?
+        set -e
+        if [ "$rc" -ne 0 ]; then
+          cat "$TMPDIR/runner.log" >&2
+          echo "profile-runner-success: runner exited $rc" >&2
+          exit 1
+        fi
+        grep -q 'MOCK-OK' "$TMPDIR/runner.log" \
+          || { cat "$TMPDIR/runner.log" >&2; exit 1; }
+        if grep -Eq 'NETWORK_FORBIDDEN|did not activate|ERR_MODULE_NOT_FOUND|Cannot find package|MISSING_CREDENTIAL' "$TMPDIR/runner.log"; then
+          cat "$TMPDIR/runner.log" >&2
+          exit 1
+        fi
+        touch "$out"
+      '';
+
   # Optional official bundles need no packaging: base + web-app plus two
   # experimental bundles (session-search, the worktree tool) must boot
   # exactly like the plain web profile.
