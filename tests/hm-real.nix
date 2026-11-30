@@ -549,10 +549,13 @@ let
           jq -e '.dsh.profile.bundles == ["@dsh-poc/user-npm-plugin"]' \
             "$homeA/.dsh/profiles/user-npm/package.json" > /dev/null \
             || fail "user-npm bundles != manifest-declared bundle"
-          jq --arg want "$userNpmPkgOut/lib/node_modules/@dsh-poc/user-npm-plugin" \
-            -e '.dependencies."@dsh-poc/user-npm-plugin" == $want' \
+          jq -e '.dependencies | has("@dsh-poc/user-npm-plugin")' \
             "$homeA/.dsh/profiles/user-npm/package.json" > /dev/null \
-            || fail "user-npm dependencies does not map the manifest name to the installed package root"
+            || fail "user-npm dependencies does not record the manifest package name"
+          if ! jq -e '.dependencies | to_entries | all((.value | type) == "string" and .value == "*")' \
+            "$homeA/.dsh/profiles/user-npm/package.json" > /dev/null; then
+            fail "user-npm dependencies are not all the logical * value"
+          fi
           case "$userNpmPkgOut" in
             *dsh-poc-npm-user-pkg*) pass "user-npm derivation pname differs from manifest name" ;;
             *) fail "user-npm store path lost the dsh-poc-npm-user-pkg pname" ;;

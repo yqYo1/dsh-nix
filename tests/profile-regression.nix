@@ -312,8 +312,9 @@ assert !emptyEval.success;
           exit 1
         fi
         # projected bytes match the source package's selected file
-        orig=$(jq -r '.dependencies["@test/plain-dep"]' "$forced/package.json")
-        cmp -s "$orig/cordis.patch.yml" "$forced/node_modules/@test/plain-dep/cordis.patch.yml" || {
+        # The manifest records a logical dependency, not a store path; the
+        # source package is the Nix-level fixture, not a manifest lookup.
+        cmp -s ${plainDrv}/cordis.patch.yml "$forced/node_modules/@test/plain-dep/cordis.patch.yml" || {
           echo "projected patch bytes differ from source package selection" >&2
           exit 1
         }
@@ -346,9 +347,8 @@ assert !emptyEval.success;
           exit 1
         fi
         # source package unchanged: still carries its own old bytes only
-        extOrig=$(jq -r '.dependencies["@test/plain-dep"]' "$external/package.json")
-        grep -q "test-plain-dep-row" "$extOrig/cordis.patch.yml"
-        if grep -q "test-external-selected-row" "$extOrig/cordis.patch.yml"; then
+        grep -q "test-plain-dep-row" ${plainDrv}/cordis.patch.yml
+        if grep -q "test-external-selected-row" ${plainDrv}/cordis.patch.yml; then
           echo "external selection leaked into source package" >&2
           exit 1
         fi
@@ -378,13 +378,20 @@ assert !emptyEval.success;
           echo "colliding projection carries stale in-package bytes" >&2
           exit 1
         fi
-        colOrig=$(jq -r '.dependencies["@test/plain-dep"]' "$colliding/package.json")
-        grep -q "test-plain-dep-row" "$colOrig/cordis.patch.yml"
-        if grep -q "test-external-selected-row" "$colOrig/cordis.patch.yml"; then
+        grep -q "test-plain-dep-row" ${plainDrv}/cordis.patch.yml
+        if grep -q "test-external-selected-row" ${plainDrv}/cordis.patch.yml; then
           echo "colliding selection leaked into source package" >&2
           exit 1
         fi
 
+        # --- no profile manifest may retain a Nix store path in dependencies ---
+        for artifact in "$ordered" "$inline" "$forced" "$external" "$colliding"; do
+          if ! jq -e '.dependencies // {} | to_entries | all((.value | type) == "string" and .value == "*")' \
+            "$artifact/package.json" > /dev/null; then
+            echo "profile manifest dependencies are not all the logical * value: $artifact" >&2
+            exit 1
+          fi
+        done
         # --- artifact shape ---
         test "$(jq -r '.name' "$ordered/package.json")" = "regression-ordered"
         jq -e '.private == true' "$ordered/package.json" > /dev/null

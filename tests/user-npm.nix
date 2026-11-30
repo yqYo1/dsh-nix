@@ -74,11 +74,14 @@ let
           ${artifact}/package.json > /dev/null \
           || fail "bundles is not exactly the manifest-declared bundle"
         pass "bundle order is exactly the manifest name"
-        jq --arg want "${userPkg}/lib/node_modules/@dsh-poc/user-npm-plugin" \
-          -e '.dependencies."@dsh-poc/user-npm-plugin" == $want' \
+        jq -e '.dependencies | has("@dsh-poc/user-npm-plugin")' \
           ${artifact}/package.json > /dev/null \
-          || fail "dependencies does not map the manifest name to the installed package root"
-        pass "manifest name maps to the installed package root"
+          || fail "dependencies does not record the manifest package name"
+        if ! jq -e '.dependencies | to_entries | all((.value | type) == "string" and .value == "*")' \
+          ${artifact}/package.json > /dev/null; then
+          fail "profile dependencies are not all the logical * value"
+        fi
+        pass "manifest name is logical and store-path-free"
         case ${userPkg} in
           *dsh-poc-npm-user-pkg*) pass "derivation pname differs from manifest name" ;;
           *) fail "derivation store path lost the dsh-poc-npm-user-pkg pname" ;;

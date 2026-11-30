@@ -315,9 +315,13 @@ usernpm_bundles=$(jq -c '.dsh.profile.bundles' "$usernpm_dir/package.json") ||
   fail "user-npm package.json bundles unreadable"
 [[ $usernpm_bundles == '["@dsh-poc/user-npm-plugin"]' ]] ||
   fail "user-npm bundles != manifest-declared layer (got: $usernpm_bundles)"
-jq --arg want "$usernpm_root" -e '.dependencies."@dsh-poc/user-npm-plugin" == $want' \
+jq -e '.dependencies | has("@dsh-poc/user-npm-plugin")' \
   "$usernpm_dir/package.json" >/dev/null ||
-  fail "user-npm dependencies does not map the manifest name to the installed package root"
+  fail "user-npm dependencies does not record the manifest package name"
+if ! jq -e '.dependencies | to_entries | all((.value | type) == "string" and .value == "*")' \
+  "$usernpm_dir/package.json" >/dev/null; then
+  fail "user-npm dependencies are not all the logical * value"
+fi
 case "$usernpm_out" in
 *dsh-poc-npm-user-pkg*) ;;
 *) fail "user-npm store path lost the dsh-poc-npm-user-pkg pname" ;;

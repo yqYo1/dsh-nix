@@ -21,7 +21,13 @@ input so consumer nixpkgs overrides cannot change its build script or hash.
 A **bundle** is a package directory with `package.json` and the patch file
 declared by `dsh.bundle.patch`; dsh-nix imports it rather than transcribing its
 rows. A **profile** is an immutable package.json manifest plus a node_modules
-view consumed by `dsh --profile`. Cordis remains dsh's runtime.
+view consumed by `dsh --profile`. Cordis remains dsh's runtime. Nix-provided
+packages are recorded by logical name in the manifest (`*`); the resolved
+package is carried only by the profile's `node_modules` links, so rebuilding a
+plugin does not rewrite the manifest with a machine-local store path.
+Profile package-manager operations remain outside the declarative boundary:
+the generated `dependencies` values are logical markers, not pnpm lockfile
+specs.
 
 ## Home Manager module
 
