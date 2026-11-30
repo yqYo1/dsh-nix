@@ -22,28 +22,66 @@ let
   # the pinned rev instead — the dsh build script honours
   # DSH_CLIENT_COMMIT_HASH and skips the git call entirely.
   dshCommitHash = src.rev or (throw "dsh.nix: source has no .rev to embed as DSH_CLIENT_COMMIT_HASH");
-  pnpmDeps = fetchPnpmDeps (
+  pnpmDepsFor =
     {
-      pname = "deepseek-harness";
-      inherit version src;
-      fetcherVersion = 4;
-      hash =
-        if stdenv.hostPlatform.isAarch64 then
-          "sha256-G0xDLFBqZ1zQ6ihzEgzEYS62oLpXwuM0EtIGTVzA77w="
-        else
-          "sha256-dJNfmdcjq6UOvxeAvUSRtgLGxqcF6TVSFrEEh5gBi+k=";
-    }
-    // lib.optionalAttrs stdenv.hostPlatform.isAarch64 {
-      prePnpmInstall = ''
-        cat >> pnpm-workspace.yaml <<'DSH_ARCHES'
-        supportedArchitectures:
-          os: [linux]
-          cpu: [arm64]
-          libc: [glibc]
-        DSH_ARCHES
-      '';
-    }
-  );
+      arch,
+      hash,
+    }:
+    fetchPnpmDeps (
+      {
+        pname = "deepseek-harness";
+        inherit version src;
+        fetcherVersion = 4;
+        inherit hash;
+      }
+      // lib.optionalAttrs (arch == "aarch64") {
+        prePnpmInstall = ''
+          cat >> pnpm-workspace.yaml <<'DSH_ARCHES'
+          supportedArchitectures:
+            os: [linux]
+            cpu: [arm64]
+            libc: [glibc]
+          DSH_ARCHES
+        '';
+      }
+    );
+
+  pnpmDepsHashes = {
+    x86_64 = "sha256-dJNfmdcjq6UOvxeAvUSRtgLGxqcF6TVSFrEEh5gBi+k=";
+    aarch64 = "sha256-G0xDLFBqZ1zQ6ihzEgzEYS62oLpXwuM0EtIGTVzA77w=";
+  };
+
+  pnpmDeps = pnpmDepsFor {
+    arch = if stdenv.hostPlatform.isAarch64 then "aarch64" else "x86_64";
+    hash = pnpmDepsHashes.${if stdenv.hostPlatform.isAarch64 then "aarch64" else "x86_64"};
+  };
+
+  # Probe derivations have an intentionally empty hash.  Building one makes
+  # Nix print the real hash, including when the target architecture differs
+  # from the host (the fetch itself is architecture-independent).
+  pnpmDepsProbe = {
+    x86_64 = pnpmDepsFor {
+      arch = "x86_64";
+      hash = "";
+    };
+    aarch64 = pnpmDepsFor {
+      arch = "aarch64";
+      hash = "";
+    };
+  };
+
+  # Actual cross-target FODs, used by the updater to verify a discovered hash
+  # without needing a native runner for the other architecture.
+  pnpmDepsCross = {
+    x86_64 = pnpmDepsFor {
+      arch = "x86_64";
+      hash = pnpmDepsHashes.x86_64;
+    };
+    aarch64 = pnpmDepsFor {
+      arch = "aarch64";
+      hash = pnpmDepsHashes.aarch64;
+    };
+  };
 
   # Build-time closure: devDependencies, TypeScript, node-gyp and tests are
   # all legitimate here.  Its output is the complete built workspace used by
@@ -278,7 +316,7 @@ stdenv.mkDerivation {
   # Exposed so consumers and tests can target the pinned FOD and the full
   # build/test tree directly.
   passthru = {
-    inherit pnpmDeps;
+    inherit pnpmDeps pnpmDepsCross pnpmDepsProbe;
     dev = dshBuild;
   };
 

@@ -12,11 +12,9 @@
 #   - No PR from a red build. scripts/update-dsh.sh fails closed (real
 #     `nix build` + `nix flake check`); the PR step never runs then.
 #
-# SIGNED-COMMIT CONSTRAINT: automation commits with GITHUB_TOKEN are
-# UNSIGNED. The `signature-gate` step checks main's branch protection: if
-# required_signatures is enforced, the run stops BEFORE push/PR instead of
-# inventing keys or bypassing. If your fork does not enforce signatures,
-# the bot commit works as-is with the permissions below.
+# SIGNED-COMMIT CONTRACT: the automation commit is signed with the
+# repository's CI SSH key (`DSH_TAG_SIGNING_KEY`). The key is required; a
+# missing key fails closed before any branch push or PR creation.
 name: update-dsh
 
 on:
@@ -61,58 +59,34 @@ jobs:
 
       - name: Git identity
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41879575+github-actions[bot]@users.noreply.github.com"
+          # Sign with the registered owner signing key; the identity must
+          # match that account for GitHub signature verification.
+          git config user.name "yaYoi"
+          git config user.email "52419113+yqYo1@users.noreply.github.com"
 
-      - name: Signature gate (fail closed on signed-commit contracts)
-        id: siggate
+      - name: Prepare signed automation commit
+        id: signing
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          DSH_TAG_SIGNING_KEY: ${{ secrets.DSH_TAG_SIGNING_KEY }}
         run: |
           set -euo pipefail
-          # Fail CLOSED on auth/API failures: only a positive "not
-          # protected" answer (or an explicit disabled flag) may proceed.
-          # Any other lookup error stops the run BEFORE unsigned push/PR
-          # instead of assuming signatures are disabled.
-          err_file="$(mktemp)"
-          required=false
-          # Legacy branch protection and repository rulesets are separate
-          # APIs; a 404 from the legacy endpoint does not mean signatures are
-          # disabled when a ruleset enforces them.
-          if legacy=$(gh api "repos/${GH_REPO}/branches/main/protection" \
-            --jq '.required_signatures.enabled // false' 2>"$err_file"); then
-            required="$legacy"
-          elif ! grep -qi 'branch not protected' "$err_file"; then
-            cat "$err_file" >&2
-            echo "::error::branch-protection lookup failed (auth/API error); refusing to assume signatures are disabled — stopping before push/PR." >&2
+          if [ -z "${DSH_TAG_SIGNING_KEY:-}" ]; then
+            echo "DSH_TAG_SIGNING_KEY is not configured; refusing unsigned automation" >&2
             exit 1
           fi
-          if rulesets=$(gh api "repos/${GH_REPO}/rulesets" --jq '.[].id' 2>"$err_file"); then
-            for ruleset in $rulesets; do
-              if ! ruleset_json=$(gh api "repos/${GH_REPO}/rulesets/${ruleset}" 2>>"$err_file"); then
-                cat "$err_file" >&2
-                echo "::error::ruleset ${ruleset} lookup failed; refusing to assume signatures are disabled — stopping before push/PR." >&2
-                exit 1
-              fi
-              if printf '%s' "$ruleset_json" \
-                | jq -e '.rules[]? | select(.type == "required_signatures")' >/dev/null; then
-                required=true
-              fi
-            done
-          else
-            cat "$err_file" >&2
-            echo "::error::ruleset lookup failed (auth/API error); refusing to assume signatures are disabled — stopping before push/PR." >&2
-            exit 1
-          fi
-          echo "required=${required}" >> "$GITHUB_OUTPUT"
-          if [ "$required" = "true" ]; then
-            echo "::notice::main requires signed commits; automation commits are unsigned — stopping before push/PR. Provide a signing setup or run the update manually."
-          fi
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$DSH_TAG_SIGNING_KEY" > "$HOME/.ssh/dsh-update-signing"
+          chmod 600 "$HOME/.ssh/dsh-update-signing"
+          git config gpg.format ssh
+          git config user.signingkey "$HOME/.ssh/dsh-update-signing"
+          printf 'yaYoi %s\n' \
+            "$(ssh-keygen -y -f "$HOME/.ssh/dsh-update-signing")" \
+            > "$HOME/.ssh/allowed_signers"
+          git config gpg.ssh.allowedSignersFile "$HOME/.ssh/allowed_signers"
 
       - name: Retarget dsh input to released tag (build + checks + host E2E gated)
         id: bump
-        if: steps.siggate.outputs.required != 'true'
+        if: steps.signing.outcome == 'success'
         env:
           DSH_TAG_INPUT: ${{ inputs.dsh_tag }}
         run: |
@@ -125,7 +99,7 @@ jobs:
           ./scripts/update-dsh.sh "${ARGS[@]}"
 
       - name: Open draft PR (never push to main)
-        if: steps.siggate.outputs.required != 'true' && steps.bump.outputs.changed == 'true'
+        if: steps.signing.outcome == 'success' && steps.bump.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           BUMP_TAG: ${{ steps.bump.outputs.tag }}
@@ -146,12 +120,12 @@ jobs:
           else
             git checkout -b "$BRANCH"
           fi
-          git add flake.nix flake.lock tests/flake.lock
+          git add flake.nix flake.lock tests/flake.lock pkgs/dsh.nix lib/official-bundles.json
           if git diff --cached --quiet; then
             echo "no updater changes to commit" >&2
             exit 1
           fi
-          git commit -m "chore(dsh): retarget input to ${TAG} (${SHA:0:12}, version ${VER})"
+          git commit -S -m "chore(dsh): retarget input to ${TAG} (${SHA:0:12}, version ${VER})"
           # Explicit refspec: only the updater branch moves. No --force.
           git push origin "HEAD:refs/heads/${BRANCH}"
           if gh pr list --head "$BRANCH" --json number --jq -e '.[0].number' >/dev/null; then
@@ -165,5 +139,5 @@ jobs:
           - source package version (apps/cli at tag): \`${VER}\`
           - locks: immutable rev + narHash in flake.lock (root); tests graph re-synced in tests/flake.lock (Home Manager pin untouched)
 
-          If CI on this PR is red on the pnpm store hash, the package owner finishes \`version\` + \`hash\` in \`pkgs/dsh.nix\` (updater never edits owner files). Merge only after human review."
+          The updater writes \`pkgs/dsh.nix\` version and both per-architecture pnpm hashes, regenerates \`lib/official-bundles.json\`, runs the build and all gates, and signs the commit with the CI key. Merge only after human review."
           fi

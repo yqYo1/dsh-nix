@@ -39,6 +39,66 @@ emit() {
   fi
 }
 
+set_version() {
+  python3 - "$1" <<'PY_VERSION'
+import pathlib, re, sys
+path = pathlib.Path("pkgs/dsh.nix")
+text = path.read_text()
+version = sys.argv[1]
+updated, count = re.subn(r'(?m)^(\s*version = ")[^"]*(";)', lambda m: m.group(1) + version + m.group(2), text, count=1)
+if count != 1:
+    raise SystemExit("pkgs/dsh.nix: expected exactly one version assignment")
+path.write_text(updated)
+PY_VERSION
+}
+
+set_hash() {
+  python3 - "$1" "$2" <<'PY_HASH'
+import pathlib, re, sys
+path = pathlib.Path("pkgs/dsh.nix")
+text = path.read_text()
+system, value = sys.argv[1], sys.argv[2]
+arch = "x86_64" if system == "x86_64-linux" else "aarch64"
+pattern = rf'(?m)^(\s*{re.escape(arch)} = ")[^"]*(";)$'
+updated, count = re.subn(pattern, lambda m: m.group(1) + value + m.group(2), text, count=1)
+if count != 1:
+    raise SystemExit(f"pkgs/dsh.nix: could not locate {system} pnpm hash")
+path.write_text(updated)
+PY_HASH
+}
+
+discover_hash() {
+  system=$1
+  case "$system" in
+  x86_64-linux) arch=x86_64 ;;
+  aarch64-linux) arch=aarch64 ;;
+  *)
+    echo "update-dsh.sh: unsupported pnpm arch ${system}" >&2
+    return 1
+    ;;
+  esac
+  log="$UPDATE_TMP/${system}-pnpm.log"
+  # Probe with an empty hash so Nix reports the real hash.  The probe runs on
+  # the current host even when the target architecture differs; the FOD fetch
+  # itself is architecture-independent.
+  nix build --no-link --accept-flake-config --no-update-lock-file --no-write-lock-file \
+    ".#packages.${SYSTEM}.dsh.passthru.pnpmDepsProbe.${arch}" -L >/dev/null 2>"$log" || true
+  got=$(grep -oE 'got:[[:space:]]+sha256-[A-Za-z0-9+/=]+' "$log" | tail -1 | sed -E 's/^got:[[:space:]]+//')
+  if [ -z "$got" ]; then
+    cat "$log" >&2
+    echo "update-dsh.sh: could not discover pnpm hash for ${system}" >&2
+    return 1
+  fi
+  echo "pnpm hash for ${system}: ${got}"
+  set_hash "$system" "$got"
+  nix build --no-link --accept-flake-config --no-update-lock-file --no-write-lock-file \
+    ".#packages.${SYSTEM}.dsh.passthru.pnpmDepsCross.${arch}" -L >/dev/null 2>"$log" || {
+    cat "$log" >&2
+    echo "update-dsh.sh: cross pnpm deps verification failed for ${system}" >&2
+    return 1
+  }
+}
+
 if [ -z "$TAG" ]; then
   # Latest tag matching the pattern, version-sorted. `^{}` lines are the
   # peeled commits of annotated tags — drop them, keep tag objects.
@@ -103,7 +163,7 @@ if [ "$LOCKED_REV" != "$SHA" ]; then
 fi
 echo "lock verified: ${LOCKED_REV:0:12}"
 
-# Owner-file guard: only flake.nix + flake.lock + tests/flake.lock may change.
+# Owner-file guard: only the files this updater owns may change.
 # tests/flake.nix is owned by the test-flake author and is never touched here.
 # Parse porcelain v1 with NUL separators so spaces and non-ASCII paths are
 # preserved; never rely on `awk '{print $2}'`.
@@ -111,7 +171,7 @@ STRAY=""
 while IFS= read -r -d "" entry; do
   path=${entry:3}
   case "$path" in
-  flake.nix | flake.lock | tests/flake.lock) ;;
+  flake.nix | flake.lock | tests/flake.lock | pkgs/dsh.nix | lib/official-bundles.json) ;;
   *) STRAY="${STRAY}${path}"$'\n' ;;
   esac
 done < <(git status --porcelain=v1 -z)
@@ -130,31 +190,23 @@ aarch64) SYSTEM="aarch64-linux" ;;
   ;;
 esac
 
-# Evaluated package version guard: the Nix package's own version must
-# equal the upstream tag's CLI version BEFORE any build. A stale
-# pkgs/dsh.nix `version` (owner file; this script never edits it) fails
-# CLOSED here instead of burning a full build or publishing a
-# mismatched lock.
-EVAL_VERSION=$(nix eval --no-update-lock-file --no-write-lock-file --raw ".#packages.${SYSTEM}.dsh.version")
-if [ "$EVAL_VERSION" != "$VERSION" ]; then
-  echo "update-dsh.sh: BLOCKED — evaluated package version ${EVAL_VERSION} != upstream tag CLI version ${VERSION} for ${TAG}." >&2
-  echo 'The package owner must update `version` (+ pnpm `hash` if the lockfile moved) in' >&2
-  echo "pkgs/dsh.nix (owner file; this script never edits it), then re-run." >&2
-  echo "No PR is opened from a red gate." >&2
-  exit 4
-fi
-echo "package version verified: ${EVAL_VERSION}"
-
-# Real gates: build the package, then the root flake checks (profile
-# artifacts, dsh boot checks, HM-independent module eval), then the tests
-# flake check (pinned-HM regression), then the real host HM E2E.
-# Evidence lives OUTSIDE the repo under scratch/runner temp — never
-# ./build.log or ./result in the working tree (which would also trip
-# the owner-file guard on re-runs). Nix exit codes propagate exactly.
+# Update the owner package files before building: the evaluated package
+# version must match the upstream tag, and both per-architecture pnpm FOD
+# hashes must be rediscovered from a real hash mismatch.  Never guess or
+# write an empty/fake hash into the final tree.
 UPDATE_TMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/dsh-update-$$"
 mkdir -p "$UPDATE_TMP"
 BUILD_LOG="$UPDATE_TMP/build.log"
 RESULT_LINK="$UPDATE_TMP/result-dsh"
+set_version "$VERSION"
+discover_hash x86_64-linux
+discover_hash aarch64-linux
+EVAL_VERSION=$(nix eval --no-update-lock-file --no-write-lock-file --raw ".#packages.${SYSTEM}.dsh.version")
+if [ "$EVAL_VERSION" != "$VERSION" ]; then
+  echo "update-dsh.sh: evaluated package version ${EVAL_VERSION} != upstream ${VERSION}" >&2
+  exit 4
+fi
+echo "package version verified: ${EVAL_VERSION}"
 if nix build --no-update-lock-file --no-write-lock-file ".#packages.${SYSTEM}.dsh" --out-link "$RESULT_LINK" 2>"$BUILD_LOG"; then
   :
 else
@@ -172,6 +224,14 @@ else
 fi
 echo "build evidence: ${BUILD_LOG} ${RESULT_LINK}"
 
+# Regenerate the catalog from the built installation, never from source text.
+node --experimental-strip-types scripts/generate-official-bundles.ts "$RESULT_LINK"
+echo "official bundle catalog regenerated"
+
+# Keep generated JSON in the repository formatter's canonical shape so the
+# same treefmt check that gates a normal PR also gates the updater.
+nix fmt >/dev/null
+
 nix flake check --no-update-lock-file --no-write-lock-file --system "$SYSTEM"
 nix flake check ./tests --no-update-lock-file --no-write-lock-file --system "$SYSTEM"
 
@@ -183,7 +243,7 @@ TMPDIR="$HM_E2E_TMP" DSH_HM_E2E_ARTIFACT_DIR="$HM_E2E_TMP/dsh-hm-host-e2e" \
   nix develop ./tests --no-update-lock-file --no-write-lock-file -c bash scripts/hm-e2e.sh
 echo "hm host e2e evidence: $HM_E2E_TMP/dsh-hm-host-e2e"
 
-if [ -n "$(git status --porcelain -- flake.nix flake.lock tests/flake.lock)" ]; then
+if [ -n "$(git status --porcelain -- flake.nix flake.lock tests/flake.lock pkgs/dsh.nix lib/official-bundles.json)" ]; then
   emit changed true
 else
   emit changed false
