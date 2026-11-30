@@ -284,7 +284,13 @@ in
         install = dshPackage.dev;
         inherit (dshPackage) profileMeta;
       };
+      artifactWithoutInstall = profilesLib.buildProfile {
+        inherit pkgs profile;
+        install = null;
+        inherit (dshPackage) profileMeta;
+      };
     in
+    assert artifact.drvPath == artifactWithoutInstall.drvPath;
     pkgs.runCommand "dsh-profile-template-check"
       {
         nativeBuildInputs = [
@@ -297,6 +303,18 @@ in
           ${dshPackage}/lib/read-profile-template.mjs ${dshPackage} web) || exit 1
         jq -e --argjson want "$expected" '.dsh.profile.bundles == $want' ${artifact}/package.json >/dev/null \
           || { echo "profile-template: bundles differ from PROFILE_TEMPLATES.web" >&2; exit 1; }
+        # Default template profiles must be generated from the small
+        # profileMeta output, not from the full dsh installation.  A store
+        # path from the installation in the artifact would make the profile
+        # derivation uncacheable and couple it to the runtime closure.
+        if grep -rFq -- ${dshPackage} ${artifact}; then
+          echo "profile-template: artifact embeds the dsh installation path" >&2
+          exit 1
+        fi
+        if find ${artifact} -type l -lname "*${dshPackage}*" -print -quit | grep -q .; then
+          echo "profile-template: artifact contains a symlink to the dsh installation" >&2
+          exit 1
+        fi
         home="$TMPDIR/home"
         mkdir -p "$home/profiles"
         cp -a ${artifact} "$home/profiles/web"
