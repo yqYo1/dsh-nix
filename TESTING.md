@@ -42,10 +42,11 @@ untracked, non-ignored files before running the two flake checks.
 - `tests/boot-checker.nix` and `tests/boot-checker-wiring.mjs` — checker
   contract wiring; separate from real-package boot checks.
 
-`boot-checker-wiring.ts` uses a mock dsh installation whose modules record
-the checker's calls. It verifies the checker's prepare → resolve → compose →
-boot+dispose wiring and fail-loud propagation, but does not prove a real
-pinned-dsh boot. A real-headless no-network guard remains a separate fixture
-decision.
+`boot-checker-wiring.mjs` installs only the public `runProfile()` entrypoint
+and launch-environment snapshot, then verifies argument forwarding, disposal,
+and failure propagation. The checker no longer mocks or imports the private
+`app-boot` compose/boot sequence; real-package boot remains covered by the
+profile checks above. The real headless runner path is covered by the separate
+`profile-runner-no-network` check in `tests/checks.nix`.
 
 - `tests/test-flake-contract.nix` — the root/tests flake separation contract.
