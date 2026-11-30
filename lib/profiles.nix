@@ -34,9 +34,9 @@ let
       userPatches ? [ ],
     }:
     let
-      # A template profile starts from a shipped profile template
-      # (PROFILE_TEMPLATES, read from the dsh installation at build time) and
-      # adds `extraPlugins`; a custom profile declares every entry in
+      # A template profile starts from a shipped dsh profile template
+      # (PROFILE_TEMPLATES, read from dsh.profileMeta) and adds
+      # `extraPlugins`; a custom dsh profile declares every entry in
       # `plugins` and uses no template.
       selected = if extends == null then plugins else extraPlugins;
       classified = map (plugin: classifyPlugin { inherit inBoxNames installBundles plugin; }) selected;

@@ -33,7 +33,7 @@ untracked, non-ignored files before running the two flake checks.
   `scripts/hm-activation-contract.sh`.
 - `tests/hm-host.nix` — host fixture for `scripts/hm-e2e.sh`; real packaged
   dsh, real Home Manager and the host Nix CLI.
-- `tests/profile-regression.nix` — offline profile artifact composition,
+- `tests/profile-regression.nix` — offline dsh profile derivation composition,
   patch projection, ordering and duplicate-name failures.
 - `tests/plugin-roots.nix` — production plugin-root and patch selection.
 - `tests/user-npm.nix` — raw `buildNpmPackage` plugin roots and closure.

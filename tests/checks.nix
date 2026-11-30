@@ -136,7 +136,7 @@ in
     pkgs.runCommand "dsh-official-on-demand-check"
       {
         nativeBuildInputs = [ pkgs.jq ];
-        install = dshPackage.dev;
+        install = dshPackage;
         names = builtins.toJSON onDemandBundles;
       }
       ''
@@ -155,6 +155,10 @@ in
           indexed=$(awk -F '\t' -v n="$name" '$1 == n { print $2 }' "$index")
           [ -n "$indexed" ] && [ -f "$indexed/package.json" ] \
             || { echo "official-on-demand: bundle index has no usable entry for $name" >&2; exit 1; }
+          case "$indexed" in
+            "$install"/*) ;;
+            *) echo "official-on-demand: bundle index path is outside dsh.out: $indexed" >&2; exit 1 ;;
+          esac
           matches=$(find "$install" -path '*/node_modules' -prune -o -name package.json -print \
             | while IFS= read -r manifest; do
                 if [ "$(jq -r '.name // empty' "$manifest")" = "$name" ]; then
@@ -190,7 +194,7 @@ in
           pkgs.yq-go
         ];
         src = dshSrc;
-        install = dshPackage.dev;
+        install = dshPackage;
         shipped = builtins.toJSON inBoxNames;
       }
       ''
@@ -281,7 +285,7 @@ in
       };
       artifact = profilesLib.buildProfile {
         inherit pkgs profile;
-        install = dshPackage.dev;
+        install = dshPackage;
         inherit (dshPackage) profileMeta;
       };
       artifactWithoutInstall = profilesLib.buildProfile {
@@ -304,7 +308,7 @@ in
         jq -e --argjson want "$expected" '.dsh.profile.bundles == $want' ${artifact}/package.json >/dev/null \
           || { echo "profile-template: bundles differ from PROFILE_TEMPLATES.web" >&2; exit 1; }
         # Default template profiles must be generated from the small
-        # profileMeta output, not from the full dsh installation.  A store
+        # profileMeta output, not from dshBuild.out.  A store
         # path from the installation in the artifact would make the profile
         # derivation uncacheable and couple it to the runtime closure.
         if grep -rFq -- ${dshPackage} ${artifact}; then
@@ -357,7 +361,7 @@ in
       };
       artifact = profilesLib.buildProfile {
         inherit pkgs profile;
-        install = dshPackage.dev;
+        install = dshPackage;
         inherit (dshPackage) profileMeta;
       };
     in
@@ -789,7 +793,7 @@ in
       };
       artifact = profilesLib.buildProfile {
         inherit pkgs profile;
-        install = dshPackage.dev;
+        install = dshPackage;
         inherit (dshPackage) profileMeta;
       };
     in
@@ -814,6 +818,12 @@ in
         done
         test -e "$home/profiles/official-on-demand/node_modules/@deepseek-ai/dsh-subagent-codex/node_modules/@openai/codex"
         test -e "$home/profiles/official-on-demand/node_modules/@deepseek-ai/dsh-subagent-claude-code/node_modules/@anthropic-ai/claude-agent-sdk"
+        if grep -rFq -- ${dshPackage.dev} ${artifact}; then
+          echo "profile-official-on-demand: artifact references dshBuild.out instead of dsh.out" >&2
+          exit 1
+        fi
+        find ${artifact} -type l -lname "*${dshPackage}*" -print -quit | grep -q . \
+          || { echo "profile-official-on-demand: artifact has no dsh.out symlink" >&2; exit 1; }
         if ! ${pkgs.nodejs}/bin/node --expose-internals \
           --require ${dshPackage}/lib/dsh-builtin-compat.cjs \
           ${checkProfile}/bin/check-profile.mjs \

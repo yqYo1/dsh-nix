@@ -237,6 +237,19 @@ stdenv.mkDerivation {
         ''
     }
 
+    # Package-name -> package-root index for dsh profile composition.  It is
+    # generated from the runtime `out` store path, not from dshBuild.out, so
+    # installation-backed dsh profiles resolve bundles under the same store
+    # path as the runtime wrapper.
+    mkdir -p "$out/share/dsh-nix"
+    find "$out" -path '*/node_modules' -prune -o -name package.json -print \
+      | while IFS= read -r manifest; do
+          name=$(jq -r '.name // empty' "$manifest" 2>/dev/null) || continue
+          [ -n "$name" ] || continue
+          printf '%s\t%s\n' "$name" "$(dirname "$manifest")"
+        done \
+      | sort -u > "$out/share/dsh-nix/bundles.tsv"
+
     mkdir -p "$out/bin" "$out/lib"
     install -Dm444 "${dshBuild}/lib/dsh-builtin-compat.cjs" "$out/lib/dsh-builtin-compat.cjs"
     install -Dm444 "${dshBuild}/lib/read-profile-template.mjs" "$out/lib/read-profile-template.mjs"

@@ -81,7 +81,7 @@ let
   activationScript =
     if builtins.isString activationValue then activationValue else activationValue.data;
 
-  # Expected immutable profile artifact, as a store-path STRING only
+  # Expected immutable dsh profile derivation output, as a store-path STRING only
   # (toString never realises: no build happens in this evaluation).
   expectedAgentArtifact = toString (
     profilesLib.buildProfile {
