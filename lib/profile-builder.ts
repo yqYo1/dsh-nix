@@ -37,6 +37,7 @@ interface Options {
   template: string;
   templateSource: string;
   install: string;
+  bundlePaths: string;
   catalog: string;
   patches: string;
   patchSource: string;
@@ -74,6 +75,7 @@ function parseArgs(argv: string[]): Options {
     template: values.template ?? "",
     templateSource: values.templateSource ?? "",
     install: values.install ?? "",
+    bundlePaths: values.bundlePaths ?? "",
     catalog: values.catalog ?? "",
     patches: values.patches,
     patchSource: values.patchSource ?? "",
@@ -314,6 +316,23 @@ function resolveNix(meta: NixMetadata): {
   return { root, name, layer };
 }
 
+function resolveBundlePath(name: string, root: string): string {
+  const manifest = packageManifest(root);
+  if (manifest === null) fail(`bundle ${name} has no package.json at ${root}`);
+  if (manifest.name !== name)
+    fail(
+      `bundle ${name} package.json declares ${String(manifest.name)} at ${root}`,
+    );
+  if (
+    manifest?.dsh?.bundle?.patch === undefined ||
+    manifest.dsh.bundle.patch === null
+  )
+    fail(`bundle ${name} at ${root} is not a bundle`);
+  const main = typeof manifest.main === "string" ? manifest.main : "";
+  if (main === "" || !fs.existsSync(path.join(root, main)))
+    fail(`bundle ${name} is not built (missing ${main})`);
+  return root;
+}
 function main(): void {
   const options = parseArgs(process.argv.slice(2));
   const metadata = readJson(options.metadata, "profile metadata") as Metadata;
@@ -395,22 +414,34 @@ function main(): void {
     }
   }
 
+  const bundlePaths: Record<string, string> =
+    options.bundlePaths === ""
+      ? {}
+      : readJson(options.bundlePaths, "bundle path map");
   for (const entry of metadata.classes) {
     if (entry.kind !== "install-bundle") continue;
     const name = entry.name ?? "";
-    if (options.install === "")
-      fail(`bundle ${name} requires the dsh installation`);
-    const directory = resolveInstallBundle(options.install, name);
-    const manifest = packageManifest(directory);
-    if (
-      manifest?.dsh?.bundle?.patch === undefined ||
-      manifest?.dsh?.bundle?.patch === null
-    ) {
-      fail(`${name} in the installation is not a bundle`);
-    }
-    const main = typeof manifest.main === "string" ? manifest.main : "";
-    if (main === "" || !fs.existsSync(path.join(directory, main))) {
-      fail(`${name} is not built in the installation (missing ${main})`);
+    const configured = bundlePaths[name];
+    let directory: string;
+    if (configured !== undefined) {
+      directory = resolveBundlePath(name, configured);
+    } else {
+      if (options.install === "")
+        fail(
+          `bundle ${name} requires a bundle package or the dsh installation`,
+        );
+      directory = resolveInstallBundle(options.install, name);
+      const manifest = packageManifest(directory);
+      if (
+        manifest?.dsh?.bundle?.patch === undefined ||
+        manifest?.dsh?.bundle?.patch === null
+      ) {
+        fail(`${name} in the installation is not a bundle`);
+      }
+      const main = typeof manifest.main === "string" ? manifest.main : "";
+      if (main === "" || !fs.existsSync(path.join(directory, main))) {
+        fail(`${name} is not built in the installation (missing ${main})`);
+      }
     }
     symlink(directory, path.join(options.out, "node_modules", name));
   }

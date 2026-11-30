@@ -6,6 +6,7 @@
   dshPackageFor ? (_: null),
   profileTemplates ? [ ],
   onDemandBundles ? [ ],
+  onDemandPackagesFor ? (_: { }),
   fetchPnpmDepsFor ? (_: null),
 }:
 
@@ -20,6 +21,7 @@ let
   cfg = config.programs.dsh;
   buildPkgs = buildPkgsFor pkgs.stdenv.hostPlatform.system;
   dshPackage = dshPackageFor pkgs.stdenv.hostPlatform.system;
+  onDemandPackages = onDemandPackagesFor pkgs.stdenv.hostPlatform.system;
 
   # Built-in template profiles and user-defined profiles are separate.
   # Enabling a template installs a profile of that name; a user profile with
@@ -37,6 +39,7 @@ let
       profileTemplates
       inBoxNames
       onDemandBundles
+      onDemandPackages
       buildPkgs
       ;
   };

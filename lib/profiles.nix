@@ -101,6 +101,7 @@ let
       profile,
       install ? null,
       profileMeta ? null,
+      bundlePaths ? { },
       catalogNames ? [ ],
     }:
     let
@@ -109,6 +110,14 @@ let
       needsInstall = installBundleNames != [ ] || (template != null && profileMeta == null);
       installArg = if !needsInstall || install == null then "" else toString install;
       templateSource = if profileMeta != null then toString profileMeta else installArg;
+      selectedBundlePaths = lib.filterAttrs (name: _: builtins.elem name installBundleNames) bundlePaths;
+      bundlePathsFile =
+        if selectedBundlePaths == { } then
+          null
+        else
+          pkgs.writeText "dsh-profile-bundles.json" (
+            builtins.toJSON (lib.mapAttrs (_: toString) selectedBundlePaths)
+          );
       classified = profile.plugins;
       nixEntries = builtins.filter (entry: entry.kind == "nix") classified;
       nixMetadata = map (entry: {
@@ -166,6 +175,9 @@ let
           --template ${lib.escapeShellArg (if template == null then "" else template)} \
           --template-source ${lib.escapeShellArg (if template == null then "" else templateSource)} \
           --install ${lib.escapeShellArg installArg} \
+          --bundle-paths ${
+            lib.escapeShellArg (if bundlePathsFile == null then "" else toString bundlePathsFile)
+          } \
           --catalog ${lib.escapeShellArg catalog} \
           --patches ${patches} \
           --patch-source ${lib.escapeShellArg (if patchSource == null then "" else toString patchSource)} \
