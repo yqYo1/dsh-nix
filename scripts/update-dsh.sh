@@ -58,10 +58,8 @@ import pathlib, re, sys
 path = pathlib.Path("pkgs/dsh.nix")
 text = path.read_text()
 system, value = sys.argv[1], sys.argv[2]
-if system == "x86_64-linux":
-    pattern = r'(if stdenv\.hostPlatform\.isAarch64 then\s*"[^"]*"\s*else\s*")[^"]*(")'
-else:
-    pattern = r'(if stdenv\.hostPlatform\.isAarch64 then\s*")[^"]*(")'
+arch = "x86_64" if system == "x86_64-linux" else "aarch64"
+pattern = rf'(?m)^(\s*{re.escape(arch)} = ")[^"]*(";)$'
 updated, count = re.subn(pattern, lambda m: m.group(1) + value + m.group(2), text, count=1)
 if count != 1:
     raise SystemExit(f"pkgs/dsh.nix: could not locate {system} pnpm hash")
@@ -71,12 +69,20 @@ PY_HASH
 
 discover_hash() {
   system=$1
+  case "$system" in
+  x86_64-linux) arch=x86_64 ;;
+  aarch64-linux) arch=aarch64 ;;
+  *)
+    echo "update-dsh.sh: unsupported pnpm arch ${system}" >&2
+    return 1
+    ;;
+  esac
   log="$UPDATE_TMP/${system}-pnpm.log"
-  if nix build --no-link --accept-flake-config --no-update-lock-file --no-write-lock-file \
-    ".#packages.${system}.dsh.passthru.pnpmDeps" -L >/dev/null 2>"$log"; then
-    echo "pnpm deps already current for ${system}"
-    return 0
-  fi
+  # Probe with an empty hash so Nix reports the real hash.  The probe runs on
+  # the current host even when the target architecture differs; the FOD fetch
+  # itself is architecture-independent.
+  nix build --no-link --accept-flake-config --no-update-lock-file --no-write-lock-file \
+    ".#packages.${SYSTEM}.dsh.passthru.pnpmDepsProbe.${arch}" -L >/dev/null 2>"$log" || true
   got=$(grep -oE 'got:[[:space:]]+sha256-[A-Za-z0-9+/=]+' "$log" | tail -1 | sed -E 's/^got:[[:space:]]+//')
   if [ -z "$got" ]; then
     cat "$log" >&2
@@ -86,9 +92,9 @@ discover_hash() {
   echo "pnpm hash for ${system}: ${got}"
   set_hash "$system" "$got"
   nix build --no-link --accept-flake-config --no-update-lock-file --no-write-lock-file \
-    ".#packages.${system}.dsh.passthru.pnpmDeps" -L >/dev/null 2>"$log" || {
+    ".#packages.${SYSTEM}.dsh.passthru.pnpmDepsCross.${arch}" -L >/dev/null 2>"$log" || {
     cat "$log" >&2
-    echo "update-dsh.sh: rebuilt pnpm deps failed for ${system}" >&2
+    echo "update-dsh.sh: cross pnpm deps verification failed for ${system}" >&2
     return 1
   }
 }
