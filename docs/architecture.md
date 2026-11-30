@@ -47,6 +47,15 @@ and prefixes a private pnpm 11 for `dsh plugin` child processes. The pnpm-deps
 fixed-output derivation is always fetched through the pinned `nixpkgs-fetch`
 input so consumer nixpkgs overrides cannot change its build script or hash.
 
+## On-demand bundle packages
+
+An **on-demand dsh bundle package** is a separate Nix derivation for a dsh
+bundle that is not part of the normal dsh installation. It contains the bundle's
+npm package root and its external provider packages, and references core dsh
+packages through `dsh.out` rather than copying them. The dsh profile builder
+accepts the selected bundle package paths explicitly; core `dsh.out` does not
+contain those bundle roots or provider binaries.
+
 ## dsh profiles and bundles
 
 A **dsh bundle** is an npm package directory with `package.json` and the patch

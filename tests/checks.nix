@@ -134,11 +134,13 @@ in
   # repository keeps; it must equal upstream ON_DEMAND_BUNDLES, and
   # each name must be a built bundle in the pinned dsh source.  No npm
   # fetch, version pin, lockfile, or store hash is maintained here.
+  # This checks the build/test tree, not the core runtime; the core
+  # runtime is checked separately by runtime-core-clean.
   official-on-demand =
     pkgs.runCommand "dsh-official-on-demand-check"
       {
         nativeBuildInputs = [ pkgs.jq ];
-        install = dshPackage;
+        install = dshPackage.dev;
         names = builtins.toJSON onDemandBundles;
       }
       ''
@@ -918,6 +920,37 @@ in
         test "$(readlink "$dshBundleClaudeCode/node_modules/@deepseek-ai/dsh-tool-subagent")" = "$dshPackage/packages/subagent/tool-subagent"
         if find "$dshBundleCodex" "$dshBundleClaudeCode" -type l -lname '*dsh-build*' -print -quit | grep -q .; then
           echo "bundle-packages: bundle references dshBuild.out" >&2
+          exit 1
+        fi
+        touch "$out"
+      '';
+
+  # Core dsh output must match the normal dsh install scope: no on-demand
+  # providers, test-support, apps/web, scripts, or TypeScript build data.
+  runtime-core-clean =
+    pkgs.runCommand "dsh-runtime-core-clean-check"
+      {
+        nativeBuildInputs = [ pkgs.findutils ];
+        dsh = dshPackage;
+      }
+      ''
+        test -x "$dsh/bin/dsh"
+        "$dsh/bin/dsh" --version | grep -F "0.2.2-rc.3" >/dev/null
+        test -e "$dsh/apps/web/package.json"
+        test ! -e "$dsh/scripts"
+        test ! -e "$dsh/pnpm-lock.yaml"
+        test ! -e "$dsh/pnpm-workspace.yaml"
+        test ! -e "$dsh/patches"
+        test ! -e "$dsh/packages/test-support"
+        test ! -e "$dsh/node_modules/typescript"
+        for name in 'codex' 'claude-agent-sdk' 'dsh-subagent-codex' 'dsh-subagent-claude-code'; do
+          if find "$dsh" -path '*/node_modules' -prune -o -name "$name" -print -quit | grep -q .; then
+            echo "runtime-core-clean: unexpected $name in core dsh.out" >&2
+            exit 1
+          fi
+        done
+        if find "$dsh/packages" -type f \( -name '*.tsbuildinfo' -o -name '*.test.*' -o -name '*.spec.*' \) -print -quit | grep -q .; then
+          echo "runtime-core-clean: build/test metadata remains in core dsh.out" >&2
           exit 1
         fi
         touch "$out"

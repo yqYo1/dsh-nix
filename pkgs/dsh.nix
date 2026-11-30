@@ -126,22 +126,12 @@ let
     inherit version;
     src = dshBuild;
     dontCheckForBrokenSymlinks = true;
+    nativeBuildInputs = [ python3 ];
 
     installPhase = ''
       runHook preInstall
-      mkdir -p "$out/apps"
-      cp -r "$src/apps/cli" "$src/apps/web" "$out/apps/"
-      cp -r "$src/packages" "$src/vendor" "$src/native" "$src/scripts" \
-        "$src/lib" "$src/package.json" "$src/pnpm-lock.yaml" \
-        "$src/pnpm-workspace.yaml" "$src/patches" "$out/"
+      python3 ${../lib/copy-runtime-workspace.py} --source "$src" --out "$out"
       chmod -R u+w "$out"
-      # Package-local pnpm views are required for workspace peer resolution;
-      # only the root view is rebuilt by the runtime production install.
-      rm -rf "$out/node_modules"
-      # The build tree contains test-only workspace packages and test source;
-      # they are not part of the runtime package.
-      rm -rf "$out/packages/test-support"
-      find "$out" -type d -name tests -prune -exec rm -rf {} +
       runHook postInstall
     '';
   };
@@ -171,7 +161,10 @@ stdenv.mkDerivation {
   env.CI = "true";
   pnpmInstallFlags = [ "--prod" ];
   postUnpack = ''
-    find "$sourceRoot" -type d -name node_modules -prune -exec rm -rf {} +
+    # Keep package-local node_modules views; they carry workspace peer links
+    # that the recursive production install does not recreate for every
+    # workspace member.  Only the root view is rebuilt.
+    rm -rf "$sourceRoot/node_modules"
   '';
 
   installPhase = ''
@@ -182,7 +175,7 @@ stdenv.mkDerivation {
     # test/dev-only derivation.
     mkdir -p "$out/apps"
     cp -r "$src/apps/cli" "$src/apps/web" "$out/apps/"
-    cp -r "$src/packages" "$src/vendor" "$src/native" "$src/scripts" \
+    cp -r "$src/packages" "$src/vendor" "$src/native" \
       "$src/package.json" "$src/pnpm-lock.yaml" "$src/pnpm-workspace.yaml" \
       "$src/patches" "$out/"
     chmod -R u+w "$out"
@@ -236,6 +229,11 @@ stdenv.mkDerivation {
             "$addon_pkg/prebuilt/''${addon_abi}-napi-v9.node"
         ''
     }
+
+    # Workspace package-manager metadata was needed for the production
+    # install, but is not part of the normal dsh installation output.
+    rm -f "$out/pnpm-lock.yaml" "$out/pnpm-workspace.yaml"
+    rm -rf "$out/patches"
 
     # Package-name -> package-root index for dsh profile composition.  It is
     # generated from the runtime `out` store path, not from dshBuild.out, so

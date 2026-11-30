@@ -26,7 +26,7 @@ untracked, non-ignored files before running the two flake checks.
 
 ## Test files
 
-- `tests/checks.nix` — profile composition, bundle resolution, official
+- `tests/checks.nix` — profile composition, separate on-demand bundle packages, bundle resolution, official
   catalog, boot checks and the runtime-artifact cleanliness guard.
 - `tests/hm-real.nix` — real `lib.homeManagerConfiguration` evaluation and
   three actual activation generations; run by

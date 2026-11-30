@@ -92,6 +92,31 @@ def remove_workspace_copies(out: str) -> None:
                 os.unlink(candidate)
 
 
+
+def add_source_core_links(out: str, workspace: str, package_path: str, core_index: dict[str, str]) -> None:
+    source_modules = os.path.join(workspace, package_path, "node_modules")
+    if not os.path.isdir(source_modules):
+        return
+    candidates: list[str] = []
+    for entry in os.scandir(source_modules):
+        if entry.is_symlink():
+            candidates.append(entry.path)
+        elif entry.is_dir() and entry.name.startswith("@"):
+            for child in os.scandir(entry.path):
+                if child.is_symlink():
+                    candidates.append(child.path)
+    for candidate in candidates:
+        target = os.path.realpath(candidate)
+        name = package_name(target)
+        core_root = core_index.get(name)
+        if core_root is None:
+            continue
+        relative = os.path.relpath(candidate, source_modules)
+        destination = os.path.join(out, "node_modules", relative)
+        if os.path.lexists(destination):
+            continue
+        os.makedirs(os.path.dirname(destination), exist_ok=True)
+        os.symlink(core_root, destination)
 def add_extra(out: str, workspace: str, relative: str) -> None:
     source = os.path.join(workspace, relative)
     if not os.path.isdir(source):
@@ -119,6 +144,7 @@ def main() -> None:
     core_index = read_index(args.core)
     replace_deployed_core_symlinks(args.out, core_index)
     remove_workspace_copies(args.out)
+    add_source_core_links(args.out, workspace, args.package, core_index)
     for extra in args.extra:
         add_extra(args.out, workspace, extra)
 

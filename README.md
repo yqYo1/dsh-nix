@@ -7,7 +7,7 @@ Supported systems are `x86_64-linux` and `aarch64-linux`. Darwin is not built or
 
 - **`pkgs.dsh`**: the CLI package, built from the pnpm monorepo.
 - **profile builder**: composes profiles from bundles, Nix packages, and plugin paths at build time.
-- **official plugins (bundles)**: every official bundle — the installable plugin unit in dsh — is usable by profile name: in-box dsh bundles resolve from the dsh installation, and on-demand dsh bundles are linked from the `dsh` derivation's `out` output (built from the pinned source). Official plugin packages that ship without a bundle of their own mount through profile patch rows. For official packages, users package nothing.
+- **official plugins (bundles)**: every official bundle — the installable plugin unit in dsh — is usable by profile name: in-box dsh bundles resolve from the dsh installation, and on-demand dsh bundles are provided by separate bundle Nix packages and linked into the profile by name. Official plugin packages that ship without a bundle of their own mount through profile patch rows. For official packages, users package nothing.
 - **built-in profile templates**: the five shipped templates are installed by default as profiles, can be extended in place, replaced by a same-named user profile, or disabled individually.
 - **`programs.dsh`**: the Home Manager module managing profile composition under `~/.dsh`. Its scope is separated from user data such as sessions, settings, and credentials.
 
@@ -61,12 +61,12 @@ The official installable plugin set is the catalog maintained in `lib/official-b
   - `@deepseek-ai/dsh-experimental-liveshare`
   - `@deepseek-ai/dsh-experimental-forge-bundle`
   - `@deepseek-ai/dsh-deepseek-chat-import`
-- **on-demand official bundles** (not installation dependencies; the pinned dsh source builds them and dsh-nix links the bundle package root from the `dsh` derivation's `out` output, provider binaries included — no npm fetch, version pin, lockfile, or store hash is maintained):
+- **on-demand official bundles** (not installation dependencies; the pinned dsh source builds each bundle as a separate Nix package and the profile links that package root, provider binaries included — no npm fetch, version pin, lockfile, or store hash is maintained):
   - `@deepseek-ai/dsh-subagent-codex`
   - `@deepseek-ai/dsh-subagent-claude-code`
 
 In-box dsh bundles are installation dependencies, so their names resolve without any dsh profile link.
-On-demand bundles are catalog-only (not installation dependencies), so the built npm package root is linked into the dsh profile when named; without that link dsh would skip the bundle.
+On-demand bundles are catalog-only (not installation dependencies), so the separately packaged bundle root is linked into the dsh profile when named; without that link dsh would skip the bundle.
 
 ```nix
 programs.dsh.profiles.research = {
@@ -220,7 +220,7 @@ The home-level patch (`homePatchesFile`) is applied after each profile's own pat
 #### Module options
 
 - `programs.dsh.enable` — install the CLI and run profile activation.
-- `programs.dsh.package` — the `dsh` Nix derivation; defaults to `pkgs.dsh` via the overlay or the bundled build. Default dsh profile templates read `dsh.profileMeta`; installation-backed dsh profiles link npm package roots from `dsh.out`.
+- `programs.dsh.package` — the `dsh` Nix derivation; defaults to `pkgs.dsh` via the overlay or the bundled build. Default dsh profile templates read `dsh.profileMeta`; in-box installation bundles resolve from `dsh.out`; on-demand bundles resolve from their separate bundle packages.
 - `programs.dsh.templates.<name>` — a shipped template profile: `enable` (default `true`), `extraPlugins`, `userPatches`/`userPatchesFile`.
 - `programs.dsh.profiles.<name>` — a user-defined profile: `enable` (default `true`), `extends`, `extraPlugins`, `plugins`, `userPatches`/`userPatchesFile`.
 - `programs.dsh.homePatchesFile` — machine-level `cordis.patch.yml`, applied after each profile's patch layer.
