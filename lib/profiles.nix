@@ -102,6 +102,7 @@ let
       install ? null,
       profileMeta ? null,
       bundlePaths ? { },
+      dshVersion ? null,
       catalogNames ? [ ],
     }:
     let
@@ -177,6 +178,9 @@ let
           --install ${lib.escapeShellArg installArg} \
           --bundle-paths ${
             lib.escapeShellArg (if bundlePathsFile == null then "" else toString bundlePathsFile)
+          } \
+          --dsh-version ${
+            lib.escapeShellArg (if bundlePathsFile == null || dshVersion == null then "" else dshVersion)
           } \
           --catalog ${lib.escapeShellArg catalog} \
           --patches ${patches} \

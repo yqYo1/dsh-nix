@@ -85,6 +85,7 @@ let
       install = cfg.package;
       profileMeta = cfg.package.profileMeta or null;
       bundlePaths = onDemandPackages;
+      dshVersion = cfg.package.version or null;
       catalogNames = inBoxNames;
     }
   ) declarations;

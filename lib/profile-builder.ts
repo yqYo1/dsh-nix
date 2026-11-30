@@ -38,6 +38,7 @@ interface Options {
   templateSource: string;
   install: string;
   bundlePaths: string;
+  dshVersion: string;
   catalog: string;
   patches: string;
   patchSource: string;
@@ -76,6 +77,7 @@ function parseArgs(argv: string[]): Options {
     templateSource: values.templateSource ?? "",
     install: values.install ?? "",
     bundlePaths: values.bundlePaths ?? "",
+    dshVersion: values.dshVersion ?? "",
     catalog: values.catalog ?? "",
     patches: values.patches,
     patchSource: values.patchSource ?? "",
@@ -316,12 +318,20 @@ function resolveNix(meta: NixMetadata): {
   return { root, name, layer };
 }
 
-function resolveBundlePath(name: string, root: string): string {
+function resolveBundlePath(
+  name: string,
+  root: string,
+  dshVersion: string,
+): string {
   const manifest = packageManifest(root);
   if (manifest === null) fail(`bundle ${name} has no package.json at ${root}`);
   if (manifest.name !== name)
     fail(
       `bundle ${name} package.json declares ${String(manifest.name)} at ${root}`,
+    );
+  if (dshVersion !== "" && manifest.version !== dshVersion)
+    fail(
+      `bundle ${name} version ${String(manifest.version)} does not match dsh ${dshVersion} at ${root}`,
     );
   if (
     manifest?.dsh?.bundle?.patch === undefined ||
@@ -424,7 +434,7 @@ function main(): void {
     const configured = bundlePaths[name];
     let directory: string;
     if (configured !== undefined) {
-      directory = resolveBundlePath(name, configured);
+      directory = resolveBundlePath(name, configured, options.dshVersion);
     } else {
       if (options.install === "")
         fail(

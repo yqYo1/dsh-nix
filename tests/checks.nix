@@ -799,6 +799,7 @@ in
         inherit pkgs profile;
         install = null;
         inherit (dshPackage) profileMeta;
+        dshVersion = dshPackage.version;
         bundlePaths = {
           "@deepseek-ai/dsh-subagent-codex" = dshBundleCodex;
           "@deepseek-ai/dsh-subagent-claude-code" = dshBundleClaudeCode;

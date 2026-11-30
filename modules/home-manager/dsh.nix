@@ -68,7 +68,7 @@ in
               fetchPnpmDeps = fetcher;
             };
       defaultText = "pkgs.dsh (via inputs.dsh-nix.overlays.default) or the bundled callPackage build with the pinned pnpm-deps fetch support";
-      description = "The dsh CLI package to install. Keep it the unwrapped dsh installation: template profiles read PROFILE_TEMPLATES from it and on-demand bundles link its source tree.";
+      description = "The dsh CLI package to install. Template profiles read PROFILE_TEMPLATES through dsh.profileMeta; in-box bundles resolve from dsh.out; on-demand bundles resolve from their separate bundle packages.";
     };
 
     removeOrphanProfiles = lib.mkOption {

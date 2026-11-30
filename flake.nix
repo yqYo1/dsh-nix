@@ -56,9 +56,8 @@
       profilesLib = import ./lib/profiles.nix { inherit lib; };
       officialBundles = import ./lib/official-bundles.nix { inherit lib; };
 
-      # The official on-demand bundles are not installation dependencies, but
-      # the pinned dsh source still contains and builds them.  Profile builds
-      # link the installed package directly, so no npm fetch, version pin,
+      # The official on-demand bundles are not installation dependencies.
+      # They are separate Nix bundle packages; no npm fetch, version pin,
       # lockfile, or pnpm-store hash is maintained separately.
       onDemandBundles = officialBundles.onDemand;
 
@@ -104,6 +103,23 @@
             src = dsh;
             fetchPnpmDeps = fetchPnpmDepsFor final.stdenv.hostPlatform.system;
             inherit patchedAddon;
+          };
+          dshBundleCodex = final.callPackage ./pkgs/dsh-bundle.nix {
+            inherit (final) dsh;
+            dshBuild = final.dsh.dev;
+            name = "@deepseek-ai/dsh-subagent-codex";
+            packagePath = "packages/subagent/subagent-codex";
+          };
+          dshBundleClaudeCode = final.callPackage ./pkgs/dsh-bundle.nix {
+            inherit (final) dsh;
+            dshBuild = final.dsh.dev;
+            name = "@deepseek-ai/dsh-subagent-claude-code";
+            packagePath = "packages/subagent/subagent-claude-code";
+            # pnpm's virtual-store layout is an implementation detail of the
+            # pinned dsh workspace; this is the platform provider package.
+            extraProviderPaths = [
+              "node_modules/.pnpm/node_modules/@anthropic-ai/claude-agent-sdk-linux-x64"
+            ];
           };
         };
     in
