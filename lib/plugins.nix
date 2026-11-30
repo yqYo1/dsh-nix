@@ -42,7 +42,7 @@ let
           resolvedPackageName;
       declaredPatch =
         if manifest == null then null else (((manifest.dsh or { }).bundle or { }).patch or null);
-      # Carry Nix path context for explicit patch files: a path-typed
+      # Carry Nix path-literal context for explicit patch files: a path-typed
       # patchPath (e.g. ./cordis.patch.yml) must materialise into the store
       # so the build sandbox can see it; relative strings stay verbatim as
       # package-relative manifest values.

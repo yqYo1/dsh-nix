@@ -378,7 +378,7 @@ let
     decls.user-npm.nixEntries != [ ]
     && (builtins.head decls.user-npm.nixEntries).packagePath == userNpmPkg;
 
-  # Expected profile artifacts, rebuilt from identical declarations so the
+  # Expected dsh profile derivation outputs, rebuilt from identical declarations so the
   # stamp assertions compare exact store paths (module builds the same).
   mkDecls =
     defs:

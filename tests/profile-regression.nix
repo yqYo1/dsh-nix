@@ -94,7 +94,7 @@ let
   };
 
   # External selections sharing the package file's basename (cordis.patch.yml).
-  # Two variants because Nix path semantics differ:
+  # Two variants because Nix path-literal semantics differ:
   # - path-typed ./fixtures/external-patch/cordis.patch.yml -> builtins.path
   #   copies the FILE to /nix/store/<hash>-cordis.patch.yml, so the store
   #   basename (<hash>-cordis.patch.yml) does NOT collide with the package's

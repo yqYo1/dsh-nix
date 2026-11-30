@@ -1,45 +1,77 @@
 # Architecture
 
-## Package layout
+## Terms
 
-`pkgs/dsh.nix` separates two concerns:
+- **Nix derivation**: a build recipe. `dshBuild` and `dsh` are derivations.
+- **Nix output**: a named result of a derivation. The `dsh` derivation has
+  the `out` and `profileMeta` outputs.
+- **store path**: the immutable `/nix/store/...` path of a derivation output.
+  "Nix path" is avoided because it is ambiguous with a Nix path literal.
+- **input closure**: the transitive set of store paths a derivation needs.
+- **binary-cache substitution**: fetching a store path from a binary cache.
+- **dsh installation**: the npm installation tree produced by a normal dsh
+  install. It is not a synonym for a Nix derivation output.
+- **dsh bundle**: dsh's installable plugin unit; an npm package that declares
+  `dsh.bundle`.
+- **dsh profile**: the package.json manifest and `node_modules` view consumed
+  by `dsh --profile`. Bare "profile" means a dsh profile here; Nix profiles
+  are not used by this repository.
+- **dsh profile template**: a template shipped by dsh and exposed through
+  `PROFILE_TEMPLATES`.
+- **on-demand dsh bundle**: a dsh bundle that is built from the pinned dsh
+  source but is not an installation dependency.
+- **npm package / package root**: a directory with a `package.json`; the
+  package root is that directory, not its Nix store path.
+- **node_modules layout / pnpm virtual store**: the npm/pnpm resolution
+  layout under a dsh installation or dsh profile.
+- **npm production dependency closure**: the runtime dependency set of the
+  dsh CLI, without devDependencies or test-only packages.
 
-- `dsh-build` is the build-time derivation. It installs the pnpm development
-  closure, builds the workspace with TypeScript and node-gyp, and keeps the
-  full built tree for tests and profile composition.
+## Nix package layout
+
+`pkgs/dsh.nix` defines three related derivations:
+
+- `dsh-build` is the build-time derivation. Its `out` output installs the
+  pnpm development closure, builds the workspace with TypeScript and
+  node-gyp, and contains the full built tree for tests. It is not a dsh
+  profile input.
 - `dsh-runtime-src` copies only the built apps, packages and metadata needed
-  by the user package. `dsh` then installs the recursive production
-  dependency closure and drops test-runner views.
+  by the `dsh` derivation.
+- `dsh` is the runtime derivation. Its `out` output installs the npm
+  production dependency closure; its `profileMeta` output contains the
+  small dsh profile-template metadata. The runtime wrapper and
+  installation-backed dsh profile composition both use `dsh.out`.
 
 The runtime wrapper uses Node with `--expose-internals` for the HMR service
 and prefixes a private pnpm 11 for `dsh plugin` child processes. The pnpm-deps
 fixed-output derivation is always fetched through the pinned `nixpkgs-fetch`
 input so consumer nixpkgs overrides cannot change its build script or hash.
 
-## Profiles and bundles
+## dsh profiles and bundles
 
-A **bundle** is a package directory with `package.json` and the patch file
-declared by `dsh.bundle.patch`; dsh-nix imports it rather than transcribing its
-rows. A **profile** is an immutable package.json manifest plus a node_modules
-view consumed by `dsh --profile`. Cordis remains dsh's runtime. Nix-provided
-packages are recorded by logical name in the manifest (`*`); the resolved
-package is carried only by the profile's `node_modules` links, so rebuilding a
-plugin does not rewrite the manifest with a machine-local store path.
-Profile package-manager operations remain outside the declarative boundary:
-the generated `dependencies` values are logical markers, not pnpm lockfile
-specs.
+A **dsh bundle** is an npm package directory with `package.json` and the patch
+file declared by `dsh.bundle.patch`; dsh-nix imports it rather than
+transcribing its rows. A **dsh profile** is an immutable package.json manifest
+plus a `node_modules` view consumed by `dsh --profile`. Cordis remains dsh's
+runtime. Nix-provided npm packages are recorded by logical name in the dsh
+profile manifest (`*`); the resolved package is carried only by the dsh
+profile's `node_modules` symlinks, so rebuilding a plugin does not rewrite the
+manifest with a machine-local store path. Profile package-manager operations
+remain outside the declarative boundary: the generated `dependencies` values
+are logical markers, not pnpm lockfile specs.
 
 ## Home Manager module
 
-The module owns composition under `~/.dsh`: profiles and the home-level
-`cordis.patch.yml`. dsh owns mutable application data such as
+The module owns dsh profile composition under `~/.dsh`: dsh profiles and the
+home-level `cordis.patch.yml`. dsh owns mutable application data such as
 `.credentials.yaml`, sessions and settings after the initial seed.
 
-`plugins` and `extraPlugins` accept official bundle names, Nix packages or
-paths, and local plugin paths in one ordered list. Non-official plugins must
-be supplied as Nix packages or paths. A profile with `extends` starts from a
-shipped template and appends entries; a profile with `plugins` is fully
-custom. `templates` installs the shipped template profiles themselves.
+`plugins` and `extraPlugins` accept official dsh bundle names, Nix packages,
+Nix path literals, and local plugin paths in one ordered list. Non-official
+plugins must be supplied as Nix packages or path literals. A dsh profile with
+`extends` starts from a shipped dsh profile template and appends entries; a
+dsh profile with `plugins` is fully custom. `templates` installs the shipped
+dsh profile templates themselves.
 
 ## Node builtin compatibility
 

@@ -81,7 +81,7 @@ let
     profilesLib.buildProfile {
       pkgs = buildPkgs;
       profile = declaration;
-      install = cfg.package.dev or cfg.package;
+      install = cfg.package;
       profileMeta = cfg.package.profileMeta or null;
       catalogNames = inBoxNames;
     }
