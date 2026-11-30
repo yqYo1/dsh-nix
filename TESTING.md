@@ -47,6 +47,8 @@ and launch-environment snapshot, then verifies argument forwarding, disposal,
 and failure propagation. The checker no longer mocks or imports the private
 `app-boot` compose/boot sequence; real-package boot remains covered by the
 profile checks above. The real headless runner path is covered by the separate
-`profile-runner-no-network` check in `tests/checks.nix`.
+`profile-runner-no-network` and `profile-runner-success` checks in
+`tests/checks.nix`; the latter uses a loopback Messages/SSE mock and asserts
+`MOCK-OK` plus exit 0.
 
 - `tests/test-flake-contract.nix` — the root/tests flake separation contract.
