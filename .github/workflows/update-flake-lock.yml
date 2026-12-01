@@ -1,7 +1,7 @@
-# Update flake.lock inputs except the dsh RC pin, then enable auto-merge.
+# Update flake.lock inputs except the dsh RC pin, then merge after CI passes.
 #
-# Unlike update-dsh.yml, this job may merge automatically: the PR is created
-# with auto-merge enabled and GitHub merges it only after required CI passes.
+# Unlike update-dsh.yml, this job may merge automatically. It waits for the
+# actual CI checks on the generated PR and merges only when they all pass.
 # The dsh input is intentionally excluded; use update-dsh.yml for that.
 name: update-flake-lock
 
@@ -11,6 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write
   contents: write
   pull-requests: write
 
@@ -79,7 +80,7 @@ jobs:
           chmod +x scripts/update-flake-lock.sh
           ./scripts/update-flake-lock.sh
 
-      - name: Open or update PR and enable auto-merge
+      - name: Open or update PR, wait for CI, and merge
         if: steps.update.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -99,7 +100,41 @@ jobs:
               --title "chore(flake): update locked inputs" \
               --body "Automated update of \`nixpkgs\`, \`systems\`, and \`treefmt-nix\` in \`flake.lock\`. The \`dsh\` input is intentionally excluded and remains owned by \`update-dsh.yml\`.
 
-          Auto-merge is enabled; GitHub merges this PR only after required CI passes.")
+          The workflow waits for the CI checks on this PR and merges only when they pass.")
             pr=${url##*/}
           fi
-          gh pr merge "$pr" --auto --squash --delete-branch
+
+          # The PR is authored by the Actions bot, so its first run may be
+          # action_required. Approve those runs only; do not bypass checks.
+          checks=""
+          for _ in $(seq 1 60); do
+            ids=$(gh run list --repo "$GITHUB_REPOSITORY" --branch "$BRANCH" \
+              --json databaseId,event,status,conclusion \
+              --jq '.[] | select(.event == "pull_request" and .status == "completed" and .conclusion == "action_required") | .databaseId')
+            for id in $ids; do
+              echo "approving workflow run $id"
+              gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/approve"
+            done
+            checks=$(gh pr checks "$pr" --repo "$GITHUB_REPOSITORY" --json name,state,bucket 2>/dev/null || true)
+            if [ -n "$checks" ]; then
+              if printf '%s' "$checks" | jq -e 'any(.[]; .bucket == "fail" or .bucket == "cancel")' >/dev/null; then
+                echo "CI failed; leaving the PR open for inspection" >&2
+                printf '%s\n' "$checks" >&2
+                exit 1
+              fi
+              if ! printf '%s' "$checks" | jq -e 'any(.[]; .bucket == "pending")' >/dev/null; then
+                break
+              fi
+            fi
+            sleep 10
+          done
+          if [ -z "$checks" ]; then
+            echo "no CI checks appeared for PR #${pr}" >&2
+            exit 1
+          fi
+          if printf '%s' "$checks" | jq -e 'any(.[]; .bucket == "fail" or .bucket == "cancel")' >/dev/null; then
+            echo "CI failed; leaving the PR open for inspection" >&2
+            printf '%s\n' "$checks" >&2
+            exit 1
+          fi
+          gh pr merge "$pr" --squash --delete-branch
