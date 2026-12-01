@@ -39,6 +39,19 @@ emit() {
   fi
 }
 
+set_readme_version() {
+  python3 - "$1" <<'PY_README'
+import pathlib, re, sys
+path = pathlib.Path("README.md")
+text = path.read_text()
+version = sys.argv[1]
+updated, count = re.subn(r'(current package is `)[^`]*(`)', lambda m: m.group(1) + version + m.group(2), text, count=1)
+if count != 1:
+    raise SystemExit("README.md: expected exactly one current package version marker")
+path.write_text(updated)
+PY_README
+}
+
 set_version() {
   python3 - "$1" <<'PY_VERSION'
 import pathlib, re, sys
@@ -196,7 +209,7 @@ STRAY=""
 while IFS= read -r -d "" entry; do
   path=${entry:3}
   case "$path" in
-  flake.nix | flake.lock | tests/flake.lock | pkgs/dsh.nix | lib/official-bundles.json) ;;
+  flake.nix | flake.lock | tests/flake.lock | pkgs/dsh.nix | lib/official-bundles.json | README.md) ;;
   *) STRAY="${STRAY}${path}"$'\n' ;;
   esac
 done < <(git status --porcelain=v1 -z)
@@ -224,6 +237,7 @@ mkdir -p "$UPDATE_TMP"
 BUILD_LOG="$UPDATE_TMP/build.log"
 RESULT_LINK="$UPDATE_TMP/result-dsh"
 set_version "$VERSION"
+set_readme_version "$VERSION"
 discover_hash x86_64-linux
 discover_hash aarch64-linux
 EVAL_VERSION=$(nix eval --no-update-lock-file --no-write-lock-file --raw ".#packages.${SYSTEM}.dsh.version")
@@ -268,7 +282,7 @@ TMPDIR="$HM_E2E_TMP" DSH_HM_E2E_ARTIFACT_DIR="$HM_E2E_TMP/dsh-hm-host-e2e" \
   nix develop ./tests --no-update-lock-file --no-write-lock-file -c bash scripts/hm-e2e.sh
 echo "hm host e2e evidence: $HM_E2E_TMP/dsh-hm-host-e2e"
 
-if [ -n "$(git status --porcelain -- flake.nix flake.lock tests/flake.lock pkgs/dsh.nix lib/official-bundles.json)" ]; then
+if [ -n "$(git status --porcelain -- flake.nix flake.lock tests/flake.lock pkgs/dsh.nix lib/official-bundles.json README.md)" ]; then
   emit changed true
 else
   emit changed false
