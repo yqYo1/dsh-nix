@@ -188,7 +188,8 @@ nix flake lock --update-input dsh
 
 # Re-sync the tests subflake graph against the retargeted root WITHOUT
 # bumping Home Manager or any unrelated input (never `nix flake update`
-# here). The moved input must be named explicitly: the tests flake's
+# here; use the update-flake-lock workflow for a full lock refresh). The
+# moved input must be named explicitly: the tests flake's
 # `path:../.` input records no narHash, so a plain lock cannot observe
 # that the parent graph changed and leaves the child pins stale.
 nix flake lock ./tests --update-input dsh-nix

@@ -1,9 +1,11 @@
-# Update flake.lock inputs except the dsh RC pin, then merge after CI passes.
+# Update every tracked flake.lock, then merge after CI passes.
 #
-# Unlike update-dsh.yml, this job may merge automatically. It dispatches the
+# The root and tests flakes are refreshed with all inputs. flake.nix is not
+# modified, so the dsh input remains tag-pinned; a lock refresh never changes
+# that tag (a tag that itself moved is recorded as the tag's current revision).
+# Unlike update-dsh.yml, this job may merge automatically: it dispatches the
 # CI and build workflows on the generated branch, waits for both, and merges
-# only after they pass. The dsh input is intentionally excluded; use
-# update-dsh.yml for that.
+# only after they pass.
 name: update-flake-lock
 
 on:
@@ -88,18 +90,19 @@ jobs:
         run: |
           set -euo pipefail
           BRANCH="automation/update-flake-lock"
-          git add flake.lock tests/flake.lock
+          mapfile -t locks < <(git ls-files '*flake.lock')
+          git add -- "${locks[@]}"
           if git diff --cached --quiet; then
             echo "lock branch already contains the current update"
           else
-            git commit -S -m "chore(flake): update locked inputs"
+            git commit -S -m "chore(flake): update all locked inputs"
             git push origin "HEAD:refs/heads/${BRANCH}"
           fi
           pr=$(gh pr list --head "$BRANCH" --json number --jq '.[0].number // empty')
           if [ -z "$pr" ]; then
             url=$(gh pr create --head "$BRANCH" --base main \
-              --title "chore(flake): update locked inputs" \
-              --body "Automated update of \`nixpkgs\`, \`systems\`, and \`treefmt-nix\` in \`flake.lock\`. The \`dsh\` input is intentionally excluded and remains owned by \`update-dsh.yml\`.
+              --title "chore(flake): update all locked inputs" \
+              --body "Automated update of every tracked \`flake.lock\` (root and tests). All inputs are refreshed; \`flake.nix\` is unchanged, so the \`dsh\` input remains tag-pinned and its tag is never changed by this workflow.
 
           The workflow dispatches CI and build on the generated branch and merges only after both pass.")
             pr=${url##*/}

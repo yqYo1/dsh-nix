@@ -1,5 +1,13 @@
 # Maintenance scripts
 
+## update-flake-lock.sh
+
+Refreshes every tracked `flake.lock` (the root and `tests` subflake) with
+`nix flake update`. It does not edit `flake.nix`; the `dsh` input therefore
+stays tag-pinned, and a lock refresh never changes that tag. The scheduled
+workflow dispatches CI and build on the generated branch and merges only after
+both pass.
+
 ## update-dsh.sh
 
 Retargets the root `dsh` flake input to a released `dsh-v*` tag, re-locks the

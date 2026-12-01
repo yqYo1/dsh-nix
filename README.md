@@ -260,7 +260,7 @@ For readers working with the code:
 
 ## Notes
 
-- `nixpkgs` tracks the `nixos-unstable` channel tarball; `flake.lock` records the resolved channel revision. Use `nix flake update nixpkgs` to advance it. The `deepseek-harness-pnpm-deps` fixed-output derivation uses the locked channel's `fetchPnpmDeps`, so changing nixpkgs may require revalidating that FOD hash. The nixpkgs that builds the package must provide `pnpmConfigHook` and pnpm 11.
+- `nixpkgs` tracks the `nixos-unstable` channel tarball; each `flake.lock` records the resolved inputs. Use `scripts/update-flake-lock.sh` to refresh every tracked `flake.lock` (the root and `tests` subflake) with `nix flake update`. The script never edits `flake.nix`, so the `dsh` input remains tag-pinned; a lock refresh cannot change that tag. The `deepseek-harness-pnpm-deps` fixed-output derivation uses the locked channel's `fetchPnpmDeps`, so changing nixpkgs may require revalidating that FOD hash. The nixpkgs that builds the package must provide `pnpmConfigHook` and pnpm 11.
 
 ## License
 
