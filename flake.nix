@@ -10,15 +10,7 @@
     ];
   };
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-  # Pinned fetch support for the `deepseek-harness-pnpm-deps` fixed-output
-  # derivation.  `fetchPnpmDeps` ships its build script in the *evaluating*
-  # nixpkgs, so a consumer that follows its own nixpkgs into this flake would
-  # otherwise fetch the store with a different script and miss the pinned
-  # output hash.  The deps fetch therefore always runs from this pin;
-  # everything else still builds with the consumer's nixpkgs.  Do NOT add
-  # `follows` to this input — that reintroduces the fixed-output mismatch.
-  inputs.nixpkgs-fetch.url = "github:NixOS/nixpkgs/a7868a727837f3c09cee2ce0ca671c76b1589fed";
+  inputs.nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst";
   inputs.systems.url = "github:nix-systems/default-linux";
   inputs.treefmt-nix = {
     url = "github:numtide/treefmt-nix";
@@ -33,7 +25,6 @@
     {
       self,
       nixpkgs,
-      nixpkgs-fetch,
       systems,
       treefmt-nix,
       dsh,
@@ -47,10 +38,9 @@
         system: treefmt-nix.lib.evalModule nixpkgs.legacyPackages.${system} ./treefmt.nix
       );
 
-      # The one fetch support every dsh build uses.  The pnpm-deps FOD's
-      # hash is bound to `fetchPnpmDeps`' script text, so it must never be
-      # instantiated from a consumer-mutable nixpkgs.
-      fetchPnpmDepsFor = system: nixpkgs-fetch.legacyPackages.${system}.fetchPnpmDeps;
+      # The pnpm-deps FOD uses the channel's fetch implementation.  Keep the
+      # hash under review when the channel moves.
+      fetchPnpmDepsFor = system: nixpkgs.legacyPackages.${system}.fetchPnpmDeps;
 
       plugins = import ./lib/plugins.nix { inherit lib; };
       profilesLib = import ./lib/profiles.nix { inherit lib; };

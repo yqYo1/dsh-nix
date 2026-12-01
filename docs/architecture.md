@@ -44,8 +44,9 @@
 
 The runtime wrapper uses Node with `--expose-internals` for the HMR service
 and prefixes a private pnpm 11 for `dsh plugin` child processes. The pnpm-deps
-fixed-output derivation is always fetched through the pinned `nixpkgs-fetch`
-input so consumer nixpkgs overrides cannot change its build script or hash.
+fixed-output derivation uses the locked channel's `fetchPnpmDeps`
+implementation; a nixpkgs update can change that implementation and therefore
+requires revalidating the FOD hash.
 
 ## On-demand bundle packages
 
