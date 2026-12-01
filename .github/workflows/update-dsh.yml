@@ -110,13 +110,16 @@ jobs:
           TAG="${BUMP_TAG}"
           SHA="${BUMP_SHA}"
           VER="${BUMP_VER}"
-          BRANCH="automation/bump-dsh-${TAG}"
+          BRANCH="automation/bump-${TAG}"
           if [ "$BRANCH" = "main" ]; then
             echo "refusing to push to main" >&2
             exit 1
           fi
-          if git rev-parse --verify --quiet "refs/heads/${BRANCH}"; then
-            git checkout "$BRANCH"
+          # A retry may already have the updater branch on the remote (even
+          # without a PR).  Reuse only that updater branch; never touch main.
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
+            git fetch origin "$BRANCH"
+            git checkout -B "$BRANCH" "origin/$BRANCH"
           else
             git checkout -b "$BRANCH"
           fi
@@ -128,8 +131,9 @@ jobs:
           git commit -S -m "chore(dsh): retarget input to ${TAG} (${SHA:0:12}, version ${VER})"
           # Explicit refspec: only the updater branch moves. No --force.
           git push origin "HEAD:refs/heads/${BRANCH}"
-          if gh pr list --head "$BRANCH" --json number --jq -e '.[0].number' >/dev/null; then
-            echo "PR already exists for ${BRANCH}; leaving it for human review"
+          existing=$(gh pr list --head "$BRANCH" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            echo "PR #${existing} already exists for ${BRANCH}; leaving it for human review"
           else
             gh pr create --draft --head "$BRANCH" --base main \
               --title "chore(dsh): update to ${TAG}" \
