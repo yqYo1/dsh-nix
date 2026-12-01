@@ -1,8 +1,9 @@
 # Update flake.lock inputs except the dsh RC pin, then merge after CI passes.
 #
-# Unlike update-dsh.yml, this job may merge automatically. It waits for the
-# actual CI checks on the generated PR and merges only when they all pass.
-# The dsh input is intentionally excluded; use update-dsh.yml for that.
+# Unlike update-dsh.yml, this job may merge automatically. It dispatches the
+# CI and build workflows on the generated branch, waits for both, and merges
+# only after they pass. The dsh input is intentionally excluded; use
+# update-dsh.yml for that.
 name: update-flake-lock
 
 on:
@@ -100,41 +101,38 @@ jobs:
               --title "chore(flake): update locked inputs" \
               --body "Automated update of \`nixpkgs\`, \`systems\`, and \`treefmt-nix\` in \`flake.lock\`. The \`dsh\` input is intentionally excluded and remains owned by \`update-dsh.yml\`.
 
-          The workflow waits for the CI checks on this PR and merges only when they pass.")
+          The workflow dispatches CI and build on the generated branch and merges only after both pass.")
             pr=${url##*/}
           fi
 
-          # The PR is authored by the Actions bot, so its first run may be
-          # action_required. Approve those runs only; do not bypass checks.
-          checks=""
-          for _ in $(seq 1 60); do
-            ids=$(gh run list --repo "$GITHUB_REPOSITORY" --branch "$BRANCH" \
-              --json databaseId,event,status,conclusion \
-              --jq '.[] | select(.event == "pull_request" and .status == "completed" and .conclusion == "action_required") | .databaseId')
-            for id in $ids; do
-              echo "approving workflow run $id"
-              gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/approve"
-            done
-            checks=$(gh pr checks "$pr" --repo "$GITHUB_REPOSITORY" --json name,state,bucket 2>/dev/null || true)
-            if [ -n "$checks" ]; then
-              if printf '%s' "$checks" | jq -e 'any(.[]; .bucket == "fail" or .bucket == "cancel")' >/dev/null; then
-                echo "CI failed; leaving the PR open for inspection" >&2
-                printf '%s\n' "$checks" >&2
-                exit 1
+          head=$(git rev-parse HEAD)
+          # GitHub requires approval for pull_request runs created by
+          # GITHUB_TOKEN.  Run CI explicitly on this branch instead, wait for
+          # those runs, and merge only after both succeed.
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+          for workflow in ci.yml build.yml; do
+            state=""
+            for _ in $(seq 1 180); do
+              runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" \
+                --branch "$BRANCH" --limit 20 \
+                --json databaseId,headSha,status,conclusion)
+              selected=$(printf '%s' "$runs" | jq -c --arg sha "$head" \
+                '[.[] | select(.headSha == $sha)] | sort_by(.databaseId) | last // null')
+              if [ "$selected" = "null" ]; then
+                sleep 10
+                continue
               fi
-              if ! printf '%s' "$checks" | jq -e 'any(.[]; .bucket == "pending")' >/dev/null; then
+              status=$(printf '%s' "$selected" | jq -r .status)
+              if [ "$status" = "completed" ]; then
+                state=$(printf '%s' "$selected" | jq -r .conclusion)
                 break
               fi
+              sleep 10
+            done
+            if [ "${state:-}" != "success" ]; then
+              echo "CI workflow ${workflow} failed; leaving PR #${pr} open" >&2
+              exit 1
             fi
-            sleep 10
           done
-          if [ -z "$checks" ]; then
-            echo "no CI checks appeared for PR #${pr}" >&2
-            exit 1
-          fi
-          if printf '%s' "$checks" | jq -e 'any(.[]; .bucket == "fail" or .bucket == "cancel")' >/dev/null; then
-            echo "CI failed; leaving the PR open for inspection" >&2
-            printf '%s\n' "$checks" >&2
-            exit 1
-          fi
           gh pr merge "$pr" --squash --delete-branch
