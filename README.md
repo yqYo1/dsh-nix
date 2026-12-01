@@ -260,7 +260,7 @@ For readers working with the code:
 
 ## Notes
 
-- The `deepseek-harness-pnpm-deps` fixed-output derivation is always fetched with a dedicated pinned nixpkgs (`nixpkgs-fetch`), independent of the `nixpkgs` input, so following your own nixpkgs (`inputs.dsh-nix.inputs.nixpkgs.follows = "nixpkgs"`) keeps the pinned deps hash valid. Never add `follows` to `nixpkgs-fetch`. The nixpkgs that builds the rest of the package must provide `pnpmConfigHook` and pnpm 11.
+- `nixpkgs` tracks the `nixos-unstable` channel tarball; `flake.lock` records the resolved channel revision. Use `nix flake update nixpkgs` to advance it. The `deepseek-harness-pnpm-deps` fixed-output derivation uses the locked channel's `fetchPnpmDeps`, so changing nixpkgs may require revalidating that FOD hash. The nixpkgs that builds the package must provide `pnpmConfigHook` and pnpm 11.
 
 ## License
 
