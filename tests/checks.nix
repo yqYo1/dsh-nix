@@ -984,10 +984,11 @@ in
       {
         nativeBuildInputs = [ pkgs.findutils ];
         dsh = dshPackage;
+        inherit (dshPackage) version;
       }
       ''
         test -x "$dsh/bin/dsh"
-        "$dsh/bin/dsh" --version | grep -F "0.2.2-rc.3" >/dev/null
+        "$dsh/bin/dsh" --version | grep -F "$version" >/dev/null
         test -e "$dsh/apps/web/package.json"
         test ! -e "$dsh/scripts"
         test ! -e "$dsh/pnpm-lock.yaml"
