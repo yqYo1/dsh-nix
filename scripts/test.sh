@@ -13,9 +13,9 @@ cd "$repo_root"
 
 untracked=$(git ls-files --others --exclude-standard)
 if [ -n "$untracked" ]; then
-  echo "test.sh: refusing to test with untracked files (git add them first):" >&2
-  printf '%s\n' "$untracked" >&2
-  exit 1
+	echo "test.sh: refusing to test with untracked files (git add them first):" >&2
+	printf '%s\n' "$untracked" >&2
+	exit 1
 fi
 
 nix flake check --accept-flake-config --no-update-lock-file --no-write-lock-file "$@"
