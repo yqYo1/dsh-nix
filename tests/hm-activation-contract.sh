@@ -7,8 +7,8 @@ system=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --n
 scratch=$(mktemp -d -t dsh-hm-real.XXXXXXXX)
 
 nix build --accept-flake-config --no-update-lock-file --no-write-lock-file \
-  "./tests#checks.${system}.home-manager-integration" \
-  --out-link "$scratch/check" --print-out-paths -L
+	"./tests#checks.${system}.home-manager-integration" \
+	--out-link "$scratch/check" --print-out-paths -L
 
 # Read the result from the realised artifact, not a captured pipeline status.
 test -f "$scratch/check/result.txt"

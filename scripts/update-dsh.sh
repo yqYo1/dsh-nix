@@ -5,20 +5,20 @@ UPSTREAM_REPO="deepseek-ai/deepseek-harness"
 TAG=""
 PATTERN="dsh-v*"
 while [ $# -gt 0 ]; do
-  case "$1" in
-  --tag)
-    TAG="${2:?--tag needs a value}"
-    shift 2
-    ;;
-  --pattern)
-    PATTERN="${2:?--pattern needs a value}"
-    shift 2
-    ;;
-  *)
-    echo "update-dsh.sh: unknown argument: $1" >&2
-    exit 2
-    ;;
-  esac
+	case "$1" in
+	--tag)
+		TAG="${2:?--tag needs a value}"
+		shift 2
+		;;
+	--pattern)
+		PATTERN="${2:?--pattern needs a value}"
+		shift 2
+		;;
+	*)
+		echo "update-dsh.sh: unknown argument: $1" >&2
+		exit 2
+		;;
+	esac
 done
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -27,20 +27,20 @@ cd "$repo_root"
 # Check the relative-input prerequisite before retargeting or locking sources.
 nix_version=$(nix --version | awk '{ print $3 }')
 if [ "$(printf '%s\n%s\n' '2.26' "$nix_version" | sort -V | head -1)" != '2.26' ]; then
-  echo "update-dsh.sh: Nix >= 2.26 required for relative test-flake inputs (got $nix_version)" >&2
-  exit 2
+	echo "update-dsh.sh: Nix >= 2.26 required for relative test-flake inputs (got $nix_version)" >&2
+	exit 2
 fi
 
 emit() {
-  # $1 KEY, $2 VALUE — stdout always, GITHUB_OUTPUT when present.
-  printf '%s=%s\n' "$1" "$2"
-  if [ -n "${GITHUB_OUTPUT:-}" ]; then
-    printf '%s=%s\n' "$1" "$2" >>"$GITHUB_OUTPUT"
-  fi
+	# $1 KEY, $2 VALUE — stdout always, GITHUB_OUTPUT when present.
+	printf '%s=%s\n' "$1" "$2"
+	if [ -n "${GITHUB_OUTPUT:-}" ]; then
+		printf '%s=%s\n' "$1" "$2" >>"$GITHUB_OUTPUT"
+	fi
 }
 
 set_readme_version() {
-  python3 - "$1" <<'PY_README'
+	python3 - "$1" <<'PY_README'
 import pathlib, re, sys
 path = pathlib.Path("README.md")
 text = path.read_text()
@@ -53,7 +53,7 @@ PY_README
 }
 
 set_version() {
-  python3 - "$1" <<'PY_VERSION'
+	python3 - "$1" <<'PY_VERSION'
 import pathlib, re, sys
 path = pathlib.Path("pkgs/dsh.nix")
 text = path.read_text()
@@ -66,7 +66,7 @@ PY_VERSION
 }
 
 set_hash() {
-  python3 - "$1" "$2" <<'PY_HASH'
+	python3 - "$1" "$2" <<'PY_HASH'
 import pathlib, re, sys
 path = pathlib.Path("pkgs/dsh.nix")
 text = path.read_text()
@@ -81,35 +81,35 @@ PY_HASH
 }
 
 discover_hash() {
-  system=$1
-  case "$system" in
-  x86_64-linux) arch=x86_64 ;;
-  aarch64-linux) arch=aarch64 ;;
-  *)
-    echo "update-dsh.sh: unsupported pnpm arch ${system}" >&2
-    return 1
-    ;;
-  esac
-  log="$UPDATE_TMP/${system}-pnpm.log"
-  # Probe with an empty hash so Nix reports the real hash.  The probe runs on
-  # the current host even when the target architecture differs; the FOD fetch
-  # itself is architecture-independent.
-  nix build --no-link --accept-flake-config --no-update-lock-file --no-write-lock-file \
-    ".#packages.${SYSTEM}.dsh.passthru.pnpmDepsProbe.${arch}" -L >/dev/null 2>"$log" || true
-  got=$(grep -oE 'got:[[:space:]]+sha256-[A-Za-z0-9+/=]+' "$log" | tail -1 | sed -E 's/^got:[[:space:]]+//')
-  if [ -z "$got" ]; then
-    cat "$log" >&2
-    echo "update-dsh.sh: could not discover pnpm hash for ${system}" >&2
-    return 1
-  fi
-  echo "pnpm hash for ${system}: ${got}"
-  set_hash "$system" "$got"
-  nix build --no-link --accept-flake-config --no-update-lock-file --no-write-lock-file \
-    ".#packages.${SYSTEM}.dsh.passthru.pnpmDepsCross.${arch}" -L >/dev/null 2>"$log" || {
-    cat "$log" >&2
-    echo "update-dsh.sh: cross pnpm deps verification failed for ${system}" >&2
-    return 1
-  }
+	system=$1
+	case "$system" in
+	x86_64-linux) arch=x86_64 ;;
+	aarch64-linux) arch=aarch64 ;;
+	*)
+		echo "update-dsh.sh: unsupported pnpm arch ${system}" >&2
+		return 1
+		;;
+	esac
+	log="$UPDATE_TMP/${system}-pnpm.log"
+	# Probe with an empty hash so Nix reports the real hash.  The probe runs on
+	# the current host even when the target architecture differs; the FOD fetch
+	# itself is architecture-independent.
+	nix build --no-link --accept-flake-config --no-update-lock-file --no-write-lock-file \
+		".#packages.${SYSTEM}.dsh.passthru.pnpmDepsProbe.${arch}" -L >/dev/null 2>"$log" || true
+	got=$(grep -oE 'got:[[:space:]]+sha256-[A-Za-z0-9+/=]+' "$log" | tail -1 | sed -E 's/^got:[[:space:]]+//')
+	if [ -z "$got" ]; then
+		cat "$log" >&2
+		echo "update-dsh.sh: could not discover pnpm hash for ${system}" >&2
+		return 1
+	fi
+	echo "pnpm hash for ${system}: ${got}"
+	set_hash "$system" "$got"
+	nix build --no-link --accept-flake-config --no-update-lock-file --no-write-lock-file \
+		".#packages.${SYSTEM}.dsh.passthru.pnpmDepsCross.${arch}" -L >/dev/null 2>"$log" || {
+		cat "$log" >&2
+		echo "update-dsh.sh: cross pnpm deps verification failed for ${system}" >&2
+		return 1
+	}
 }
 
 # Current pin, rev-form or tag-form.
@@ -117,71 +117,71 @@ CURRENT_REF=$(grep -o "github:${UPSTREAM_REPO}/[^\"]*" flake.nix | head -1)
 CURRENT_REF=${CURRENT_REF#"github:${UPSTREAM_REPO}/"}
 CURRENT_TAG="$CURRENT_REF"
 if [[ $CURRENT_TAG != dsh-v* ]]; then
-  # A rev pin carries the package version, not the tag.  Reconstruct the
-  # version tag so the updater can still choose the next release, never the
-  # latest release.
-  CURRENT_VERSION=$(sed -n 's/^[[:space:]]*version = "\([^"]*\)";/\1/p' pkgs/dsh.nix | head -1)
-  CURRENT_TAG="dsh-v${CURRENT_VERSION}"
+	# A rev pin carries the package version, not the tag.  Reconstruct the
+	# version tag so the updater can still choose the next release, never the
+	# latest release.
+	CURRENT_VERSION=$(sed -n 's/^[[:space:]]*version = "\([^"]*\)";/\1/p' pkgs/dsh.nix | head -1)
+	CURRENT_TAG="dsh-v${CURRENT_VERSION}"
 fi
 echo "current pin: ${CURRENT_REF} (ordering tag: ${CURRENT_TAG})"
 
 if [ -z "$TAG" ]; then
-  # Scheduled execution: choose the IMMEDIATE next tag after the current pin,
-  # not the latest tag.  Only RC tags are eligible; alpha tags are ignored.  A newer RC must be rolled forward one at a time
-  # so each tag/draft PR remains individually reviewable.
-  TAGS=$(git ls-remote --tags "https://github.com/${UPSTREAM_REPO}.git" "$PATTERN" |
-    awk '$2 !~ /\^\{\}$/ { sub("refs/tags/", "", $2); print $2 }' |
-    grep -E '^dsh-v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$' |
-    sort -V)
-  if [ -z "$TAGS" ]; then
-    echo "update-dsh.sh: no tags matching '$PATTERN' in ${UPSTREAM_REPO}" >&2
-    exit 1
-  fi
-  if ! grep -Fxq "$CURRENT_TAG" <<<"$TAGS"; then
-    echo "update-dsh.sh: current pin ${CURRENT_TAG} is not in the upstream tag list; refusing to guess a successor" >&2
-    exit 1
-  fi
-  TAG=$(printf '%s\n' "$TAGS" | awk -v current="$CURRENT_TAG" 'found { print; exit } $0 == current { found = 1 }')
-  if [ -z "$TAG" ]; then
-    echo "update-dsh.sh: current pin ${CURRENT_TAG} is already the newest tag; nothing to do" >&2
-    emit changed false
-    emit tag "$CURRENT_TAG"
-    exit 0
-  fi
+	# Scheduled execution: choose the IMMEDIATE next tag after the current pin,
+	# not the latest tag.  Only RC tags are eligible; alpha tags are ignored.  A newer RC must be rolled forward one at a time
+	# so each tag/draft PR remains individually reviewable.
+	TAGS=$(git ls-remote --tags "https://github.com/${UPSTREAM_REPO}.git" "$PATTERN" |
+		awk '$2 !~ /\^\{\}$/ { sub("refs/tags/", "", $2); print $2 }' |
+		grep -E '^dsh-v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$' |
+		sort -V)
+	if [ -z "$TAGS" ]; then
+		echo "update-dsh.sh: no tags matching '$PATTERN' in ${UPSTREAM_REPO}" >&2
+		exit 1
+	fi
+	if ! grep -Fxq "$CURRENT_TAG" <<<"$TAGS"; then
+		echo "update-dsh.sh: current pin ${CURRENT_TAG} is not in the upstream tag list; refusing to guess a successor" >&2
+		exit 1
+	fi
+	TAG=$(printf '%s\n' "$TAGS" | awk -v current="$CURRENT_TAG" 'found { print; exit } $0 == current { found = 1 }')
+	if [ -z "$TAG" ]; then
+		echo "update-dsh.sh: current pin ${CURRENT_TAG} is already the newest tag; nothing to do" >&2
+		emit changed false
+		emit tag "$CURRENT_TAG"
+		exit 0
+	fi
 fi
 if [[ ! $TAG =~ ^dsh-v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
-  echo "update-dsh.sh: refusing non-RC tag ${TAG}; this updater only advances RC releases" >&2
-  exit 1
+	echo "update-dsh.sh: refusing non-RC tag ${TAG}; this updater only advances RC releases" >&2
+	exit 1
 fi
 echo "target tag: ${TAG}"
 
 # True source version: package.json AT the tag, not floating main HEAD.
 VERSION=$(curl -sfL "https://raw.githubusercontent.com/${UPSTREAM_REPO}/${TAG}/apps/cli/package.json" |
-  jq -r .version)
+	jq -r .version)
 if [ -z "$VERSION" ] || [ "$VERSION" = "null" ]; then
-  echo "update-dsh.sh: could not read version for tag ${TAG}" >&2
-  exit 1
+	echo "update-dsh.sh: could not read version for tag ${TAG}" >&2
+	exit 1
 fi
 
 # Tag -> commit SHA (peeled), for the lock-verification step below.
 SHA=$(git ls-remote --tags "https://github.com/${UPSTREAM_REPO}.git" "$TAG" |
-  awk -v tag="refs/tags/${TAG}^{}" '$2 == tag { print $1 }' | head -1)
+	awk -v tag="refs/tags/${TAG}^{}" '$2 == tag { print $1 }' | head -1)
 if [ -z "$SHA" ]; then
-  # Lightweight tag: the ref line itself is the commit.
-  SHA=$(git ls-remote --tags "https://github.com/${UPSTREAM_REPO}.git" "$TAG" |
-    awk -v tag="refs/tags/${TAG}" '$2 == tag { print $1 }' | head -1)
+	# Lightweight tag: the ref line itself is the commit.
+	SHA=$(git ls-remote --tags "https://github.com/${UPSTREAM_REPO}.git" "$TAG" |
+		awk -v tag="refs/tags/${TAG}" '$2 == tag { print $1 }' | head -1)
 fi
 if [ ! "$SHA" ] || [ "${#SHA}" -ne 40 ]; then
-  echo "update-dsh.sh: could not resolve tag ${TAG} to a commit SHA" >&2
-  exit 1
+	echo "update-dsh.sh: could not resolve tag ${TAG} to a commit SHA" >&2
+	exit 1
 fi
 echo "target sha: ${SHA:0:12} version: ${VERSION}"
 
 if [ "$CURRENT_REF" != "$TAG" ]; then
-  tmp_file=$(mktemp)
-  sed "s|github:${UPSTREAM_REPO}/[^\"]*|github:${UPSTREAM_REPO}/${TAG}|" flake.nix >"$tmp_file"
-  mv "$tmp_file" flake.nix
-  echo "flake.nix retargeted to ${TAG}"
+	tmp_file=$(mktemp)
+	sed "s|github:${UPSTREAM_REPO}/[^\"]*|github:${UPSTREAM_REPO}/${TAG}|" flake.nix >"$tmp_file"
+	mv "$tmp_file" flake.nix
+	echo "flake.nix retargeted to ${TAG}"
 fi
 
 nix flake lock --update-input dsh
@@ -196,8 +196,8 @@ nix flake lock ./tests --update-input dsh-nix
 # The lock must resolve the tag to the exact immutable commit.
 LOCKED_REV=$(nix flake metadata --no-update-lock-file --no-write-lock-file --json | jq -r '.locks.nodes.dsh.locked.rev')
 if [ "$LOCKED_REV" != "$SHA" ]; then
-  echo "update-dsh.sh: lock rev ${LOCKED_REV} != expected ${SHA}" >&2
-  exit 1
+	echo "update-dsh.sh: lock rev ${LOCKED_REV} != expected ${SHA}" >&2
+	exit 1
 fi
 echo "lock verified: ${LOCKED_REV:0:12}"
 
@@ -207,25 +207,25 @@ echo "lock verified: ${LOCKED_REV:0:12}"
 # preserved; never rely on `awk '{print $2}'`.
 STRAY=""
 while IFS= read -r -d "" entry; do
-  path=${entry:3}
-  case "$path" in
-  flake.nix | flake.lock | tests/flake.lock | pkgs/dsh.nix | lib/official-bundles.json | README.md) ;;
-  *) STRAY="${STRAY}${path}"$'\n' ;;
-  esac
+	path=${entry:3}
+	case "$path" in
+	flake.nix | flake.lock | tests/flake.lock | pkgs/dsh.nix | lib/official-bundles.json | README.md) ;;
+	*) STRAY="${STRAY}${path}"$'\n' ;;
+	esac
 done < <(git status --porcelain=v1 -z)
 if [ -n "$STRAY" ]; then
-  echo "update-dsh.sh: refusing to proceed with stray modifications:" >&2
-  printf '%s' "$STRAY" >&2
-  exit 1
+	echo "update-dsh.sh: refusing to proceed with stray modifications:" >&2
+	printf '%s' "$STRAY" >&2
+	exit 1
 fi
 
 case "$(uname -m)" in
 x86_64) SYSTEM="x86_64-linux" ;;
 aarch64) SYSTEM="aarch64-linux" ;;
 *)
-  echo "update-dsh.sh: unsupported arch: $(uname -m)" >&2
-  exit 1
-  ;;
+	echo "update-dsh.sh: unsupported arch: $(uname -m)" >&2
+	exit 1
+	;;
 esac
 
 # Update the owner package files before building: the evaluated package
@@ -242,24 +242,24 @@ discover_hash x86_64-linux
 discover_hash aarch64-linux
 EVAL_VERSION=$(nix eval --no-update-lock-file --no-write-lock-file --raw ".#packages.${SYSTEM}.dsh.version")
 if [ "$EVAL_VERSION" != "$VERSION" ]; then
-  echo "update-dsh.sh: evaluated package version ${EVAL_VERSION} != upstream ${VERSION}" >&2
-  exit 4
+	echo "update-dsh.sh: evaluated package version ${EVAL_VERSION} != upstream ${VERSION}" >&2
+	exit 4
 fi
 echo "package version verified: ${EVAL_VERSION}"
 if nix build --no-update-lock-file --no-write-lock-file ".#packages.${SYSTEM}.dsh" --out-link "$RESULT_LINK" 2>"$BUILD_LOG"; then
-  :
+	:
 else
-  rc=$?
-  if grep -q "hash mismatch" "$BUILD_LOG"; then
-    cat "$BUILD_LOG" >&2
-    echo "update-dsh.sh: BLOCKED — pnpm store hash changed for ${TAG}." >&2
-    echo 'The package owner must update `version` + pnpm `hash` in' >&2
-    echo "pkgs/dsh.nix (owner file; this script never edits it), then re-run." >&2
-    echo "No PR is opened from a red build." >&2
-    exit 3
-  fi
-  cat "$BUILD_LOG" >&2
-  exit "$rc"
+	rc=$?
+	if grep -q "hash mismatch" "$BUILD_LOG"; then
+		cat "$BUILD_LOG" >&2
+		echo "update-dsh.sh: BLOCKED — pnpm store hash changed for ${TAG}." >&2
+		echo 'The package owner must update `version` + pnpm `hash` in' >&2
+		echo "pkgs/dsh.nix (owner file; this script never edits it), then re-run." >&2
+		echo "No PR is opened from a red build." >&2
+		exit 3
+	fi
+	cat "$BUILD_LOG" >&2
+	exit "$rc"
 fi
 echo "build evidence: ${BUILD_LOG} ${RESULT_LINK}"
 
@@ -279,14 +279,14 @@ nix flake check ./tests --no-update-lock-file --no-write-lock-file --system "$SY
 # skips — a red gate fails closed and no PR is opened.
 HM_E2E_TMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 TMPDIR="$HM_E2E_TMP" DSH_HM_E2E_ARTIFACT_DIR="$HM_E2E_TMP/dsh-hm-host-e2e" \
-  nix develop ./tests --no-update-lock-file --no-write-lock-file -c bash scripts/hm-e2e.sh
+	nix develop ./tests --no-update-lock-file --no-write-lock-file -c bash scripts/hm-e2e.sh
 echo "hm host e2e evidence: $HM_E2E_TMP/dsh-hm-host-e2e"
 
 if [ -n "$(git status --porcelain -- flake.nix flake.lock tests/flake.lock pkgs/dsh.nix lib/official-bundles.json README.md)" ]; then
-  emit changed true
+	emit changed true
 else
-  emit changed false
-  echo "already tracking ${TAG}; nothing to do"
+	emit changed false
+	echo "already tracking ${TAG}; nothing to do"
 fi
 emit tag "$TAG"
 emit sha "$SHA"
