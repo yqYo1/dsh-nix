@@ -99,16 +99,46 @@ discover_hash() {
   }
 }
 
+# Current pin, rev-form or tag-form.
+CURRENT_REF=$(grep -o "github:${UPSTREAM_REPO}/[^\"]*" flake.nix | head -1)
+CURRENT_REF=${CURRENT_REF#"github:${UPSTREAM_REPO}/"}
+CURRENT_TAG="$CURRENT_REF"
+if [[ $CURRENT_TAG != dsh-v* ]]; then
+  # A rev pin carries the package version, not the tag.  Reconstruct the
+  # version tag so the updater can still choose the next release, never the
+  # latest release.
+  CURRENT_VERSION=$(sed -n 's/^[[:space:]]*version = "\([^"]*\)";/\1/p' pkgs/dsh.nix | head -1)
+  CURRENT_TAG="dsh-v${CURRENT_VERSION}"
+fi
+echo "current pin: ${CURRENT_REF} (ordering tag: ${CURRENT_TAG})"
+
 if [ -z "$TAG" ]; then
-  # Latest tag matching the pattern, version-sorted. `^{}` lines are the
-  # peeled commits of annotated tags — drop them, keep tag objects.
-  TAG=$(git ls-remote --tags "https://github.com/${UPSTREAM_REPO}.git" "$PATTERN" |
+  # Scheduled execution: choose the IMMEDIATE next tag after the current pin,
+  # not the latest tag.  Only RC tags are eligible; alpha tags are ignored.  A newer RC must be rolled forward one at a time
+  # so each tag/draft PR remains individually reviewable.
+  TAGS=$(git ls-remote --tags "https://github.com/${UPSTREAM_REPO}.git" "$PATTERN" |
     awk '$2 !~ /\^\{\}$/ { sub("refs/tags/", "", $2); print $2 }' |
-    sort -V | tail -1)
-  if [ -z "$TAG" ]; then
+    grep -E '^dsh-v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$' |
+    sort -V)
+  if [ -z "$TAGS" ]; then
     echo "update-dsh.sh: no tags matching '$PATTERN' in ${UPSTREAM_REPO}" >&2
     exit 1
   fi
+  if ! grep -Fxq "$CURRENT_TAG" <<<"$TAGS"; then
+    echo "update-dsh.sh: current pin ${CURRENT_TAG} is not in the upstream tag list; refusing to guess a successor" >&2
+    exit 1
+  fi
+  TAG=$(printf '%s\n' "$TAGS" | awk -v current="$CURRENT_TAG" 'found { print; exit } $0 == current { found = 1 }')
+  if [ -z "$TAG" ]; then
+    echo "update-dsh.sh: current pin ${CURRENT_TAG} is already the newest tag; nothing to do" >&2
+    emit changed false
+    emit tag "$CURRENT_TAG"
+    exit 0
+  fi
+fi
+if [[ ! $TAG =~ ^dsh-v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+  echo "update-dsh.sh: refusing non-RC tag ${TAG}; this updater only advances RC releases" >&2
+  exit 1
 fi
 echo "target tag: ${TAG}"
 
@@ -133,11 +163,6 @@ if [ ! "$SHA" ] || [ "${#SHA}" -ne 40 ]; then
   exit 1
 fi
 echo "target sha: ${SHA:0:12} version: ${VERSION}"
-
-# Current pin, rev-form or tag-form.
-CURRENT_REF=$(grep -o "github:${UPSTREAM_REPO}/[^\"]*" flake.nix | head -1)
-CURRENT_REF=${CURRENT_REF#"github:${UPSTREAM_REPO}/"}
-echo "current pin: ${CURRENT_REF}"
 
 if [ "$CURRENT_REF" != "$TAG" ]; then
   tmp_file=$(mktemp)

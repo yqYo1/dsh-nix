@@ -4,7 +4,7 @@
 #   - No merge of packaging upstream (Samuka007/dsh-nix), no `-X ours`.
 #     Packaging sync is a human decision with conflicts, not automation fodder.
 #   - No tracking of arbitrary deepseek-harness main HEAD. Only released
-#     `dsh-v*` tags (or an explicit `dsh_tag` dispatch input), re-locked to
+#     `dsh-v*-rc.*` tags (or an explicit `dsh_tag` dispatch input), re-locked to
 #     an immutable rev + narHash in flake.lock.
 #   - No push to main, no `--force`, no `--admin`/bypass. The only push is
 #     the updater branch itself via an explicit refspec; main moves only
@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       dsh_tag:
-        description: "Exact deepseek-harness tag (e.g. dsh-v0.2.0-rc.2); empty = latest dsh-v*"
+        description: "Exact deepseek-harness tag (e.g. dsh-v0.2.0-rc.2); empty = next dsh-v*-rc.* newer than the current pin"
         required: false
         default: ""
 
