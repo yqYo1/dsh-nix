@@ -1,0 +1,105 @@
+# Update flake.lock inputs except the dsh RC pin, then enable auto-merge.
+#
+# Unlike update-dsh.yml, this job may merge automatically: the PR is created
+# with auto-merge enabled and GitHub merges it only after required CI passes.
+# The dsh input is intentionally excluded; use update-dsh.yml for that.
+name: update-flake-lock
+
+on:
+  schedule:
+    - cron: "37 4 * * *" # daily 04:37 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-flake-lock
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Configure Cachix
+        uses: cachix/cachix-action@3ba601ff5bbb07c7220846facfa2cd81eeee15a1 # v16
+        with:
+          name: yqyo1
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+
+      - name: Git identity
+        run: |
+          git config user.name "yaYoi"
+          git config user.email "52419113+yqYo1@users.noreply.github.com"
+
+      - name: Prepare signed automation commit
+        id: signing
+        env:
+          DSH_TAG_SIGNING_KEY: ${{ secrets.DSH_TAG_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DSH_TAG_SIGNING_KEY:-}" ]; then
+            echo "DSH_TAG_SIGNING_KEY is not configured; refusing unsigned automation" >&2
+            exit 1
+          fi
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$DSH_TAG_SIGNING_KEY" > "$HOME/.ssh/flake-lock-signing"
+          chmod 600 "$HOME/.ssh/flake-lock-signing"
+          git config gpg.format ssh
+          git config user.signingkey "$HOME/.ssh/flake-lock-signing"
+          printf 'yaYoi %s\n' \
+            "$(ssh-keygen -y -f "$HOME/.ssh/flake-lock-signing")" \
+            > "$HOME/.ssh/allowed_signers"
+          git config gpg.ssh.allowedSignersFile "$HOME/.ssh/allowed_signers"
+
+      - name: Update flake lock
+        id: update
+        run: |
+          set -euo pipefail
+          BRANCH="automation/update-flake-lock"
+          # Apply the update on the existing automation branch when present,
+          # so a retry never tries to switch branches with staged lock edits.
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
+            git fetch origin "$BRANCH"
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+          else
+            git checkout -b "$BRANCH"
+          fi
+          chmod +x scripts/update-flake-lock.sh
+          ./scripts/update-flake-lock.sh
+
+      - name: Open or update PR and enable auto-merge
+        if: steps.update.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BRANCH="automation/update-flake-lock"
+          git add flake.lock tests/flake.lock
+          if git diff --cached --quiet; then
+            echo "lock branch already contains the current update"
+          else
+            git commit -S -m "chore(flake): update locked inputs"
+            git push origin "HEAD:refs/heads/${BRANCH}"
+          fi
+          pr=$(gh pr list --head "$BRANCH" --json number --jq '.[0].number // empty')
+          if [ -z "$pr" ]; then
+            url=$(gh pr create --head "$BRANCH" --base main \
+              --title "chore(flake): update locked inputs" \
+              --body "Automated update of \`nixpkgs\`, \`systems\`, and \`treefmt-nix\` in \`flake.lock\`. The \`dsh\` input is intentionally excluded and remains owned by \`update-dsh.yml\`.
+
+          Auto-merge is enabled; GitHub merges this PR only after required CI passes.")
+            pr=${url##*/}
+          fi
+          gh pr merge "$pr" --auto --squash --delete-branch
