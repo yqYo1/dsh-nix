@@ -15,7 +15,7 @@
 }:
 
 let
-  version = "0.2.2-rc.3";
+  version = "0.2.2-rc.4";
   # The dsh client build embeds the source commit into client artifacts by
   # shelling out to `git rev-parse HEAD`.  The nix
   # build is a gitless tarball with no `git` in the environment, so we feed
