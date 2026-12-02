@@ -61,6 +61,5 @@ the `dsh` executable installed by Home Manager. The suite lives in
 `tests/upstream-built-bin/` and is adapted from the upstream test at the pinned
 dsh tag; its test-only dependencies come from the dsh dev output. A Node shim
 at the suite's expected `apps/cli/lib/bin.js` path forwards each invocation to
-the activated `dsh`. `testProfileResolution` is omitted because it asserts the
-upstream source/workspace package layout, not an installation produced by this
-repository.
+the activated `dsh`, and the installed package's `packages/` view is linked so
+the full suite, including `testProfileResolution`, runs against the HM output.

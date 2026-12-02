@@ -19,6 +19,11 @@ test -x "$dsh_bin" || {
 	echo "upstream built e2e: dsh binary is not executable: $dsh_bin" >&2
 	exit 2
 }
+dsh_install=$(cd "$(dirname "$(readlink -f "$dsh_bin")")/.." && pwd)
+test -d "$dsh_install/packages" || {
+	echo "upstream built e2e: installed dsh has no packages view: $dsh_install" >&2
+	exit 2
+}
 test -f "$repo_root/tests/upstream-built-bin/built-bin.e2e.ts" || {
 	echo "upstream built e2e: local built-bin suite is missing" >&2
 	exit 2
@@ -62,6 +67,8 @@ chmod -R u+w "$work/apps/cli"
 # keep the ~2.5 GiB dev closure out of the scratch tree.
 ln -s "$dev_root/node_modules" "$work/node_modules"
 ln -s "$dev_root/apps/cli/node_modules" "$work/apps/cli/node_modules"
+# profile-resolution asserts built package entrypoints from the installed tree.
+ln -s "$dsh_install/packages" "$work/packages"
 
 # The upstream suite invokes `node <repo>/apps/cli/lib/bin.js`; place a shim
 # there that executes the HM-installed binary and forwards its exit status.

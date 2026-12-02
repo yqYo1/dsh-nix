@@ -1,9 +1,9 @@
 // Adapted from deepseek-ai/deepseek-harness apps/cli/tests/built-bin.e2e.ts
 // at the dsh tag pinned by this repository (MIT License, Copyright (c) 2026
-// DeepSeek).  The only removal is the profile-resolution probe, which asserts
-// the upstream source/workspace package layout rather than a Home Manager
-// installation.  The suite runs against the HM-installed dsh through the shim
-// created by scripts/run-upstream-built-e2e.sh.
+// DeepSeek).  The suite runs against the HM-installed dsh through the shim
+// created by scripts/run-upstream-built-e2e.sh.  The profile-resolution probe
+// is retained; the harness links the installed package's `packages/` view at
+// the test root so its built-module assertions resolve against the HM output.
 import {
   existsSync,
   mkdirSync,
@@ -31,6 +31,7 @@ import { entryListSchema } from "@deepseek-ai/cordis-plugin-include";
 import { execa } from "execa";
 import * as yaml from "js-yaml";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testProfileResolution } from "./profiles/headless/tests/profile-resolution.ts";
 
 /** Published-entry acceptance for argument errors, profile lifecycle, and boot-free config dumps. */
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
@@ -438,6 +439,7 @@ function startStartupProfile(fixture: StartupFixture, args: readonly string[]) {
 describe.skipIf(!existsSync(dshBin))(
   "dsh BUILT bin (node lib/bin.js, no tsx)",
   () => {
+    testProfileResolution("lib");
     it.runIf(process.platform === "win32")(
       "resolves the installed entry before loading CLI dependencies",
       async () => {
