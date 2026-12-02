@@ -20,5 +20,9 @@ jobs:
         with:
           name: yqyo1
           authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
+      - name: Verify every fixed-output derivation before the build
+        run: |
+          set -euo pipefail
+          bash scripts/check-fods.sh x86_64-linux
       - run: nix build --no-update-lock-file --no-write-lock-file --accept-flake-config
       - run: nix run --no-update-lock-file --no-write-lock-file --accept-flake-config . -- --version

@@ -240,6 +240,9 @@ set_version "$VERSION"
 set_readme_version "$VERSION"
 discover_hash x86_64-linux
 discover_hash aarch64-linux
+# Validate every FOD before the final package build.  Building first would
+# allow a stale FOD to be substituted into the build before the gate notices.
+bash "$repo_root/scripts/check-fods.sh" "$SYSTEM"
 EVAL_VERSION=$(nix eval --no-update-lock-file --no-write-lock-file --raw ".#packages.${SYSTEM}.dsh.version")
 if [ "$EVAL_VERSION" != "$VERSION" ]; then
 	echo "update-dsh.sh: evaluated package version ${EVAL_VERSION} != upstream ${VERSION}" >&2
@@ -273,11 +276,6 @@ nix fmt >/dev/null
 
 nix flake check --no-update-lock-file --no-write-lock-file --system "$SYSTEM"
 nix flake check ./tests --no-update-lock-file --no-write-lock-file --system "$SYSTEM"
-
-# The pnpm hashes above are discovered from real mismatches.  Also verify every
-# reachable FOD, with cached outputs rebuilt, so a Draft PR cannot be opened
-# with a stale fetch source that the normal flake checks would substitute.
-bash "$repo_root/scripts/check-fods.sh" "$SYSTEM"
 
 # Real host Home Manager gate (same command as CI): must pass AFTER both
 # flake checks and BEFORE changed=true is emitted. No shims, no

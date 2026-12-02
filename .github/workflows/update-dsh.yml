@@ -9,9 +9,9 @@
 #   - No push to main, no `--force`, no `--admin`/bypass. The only push is
 #     the updater branch itself via an explicit refspec; main moves only
 #     through human PR review + merge.
-#   - No PR from a red build. scripts/update-dsh.sh fails closed (real
-#     `nix build` + root/tests checks + an all-FOD cache-disabled rebuild);
-#     the PR step never runs then.
+#   - No PR from a red build. scripts/update-dsh.sh fails closed (all reachable
+#     FODs are hash-verified before the package build, then root/tests checks
+#     and the host E2E run); the PR step never runs then.
 #
 # SIGNED-COMMIT CONTRACT: the automation commit is signed with the
 # repository's CI SSH key (`DSH_TAG_SIGNING_KEY`). The key is required; a
@@ -144,5 +144,5 @@ jobs:
           - source package version (apps/cli at tag): \`${VER}\`
           - locks: immutable rev + narHash in flake.lock (root); tests graph re-synced in tests/flake.lock (Home Manager pin untouched)
 
-          The updater writes \`pkgs/dsh.nix\` version and both per-architecture pnpm hashes, regenerates \`lib/official-bundles.json\`, verifies every reachable fixed-output derivation with a cache-disabled rebuild, runs the build and all gates, and signs the commit with the CI key. Merge only after human review."
+          The updater writes \`pkgs/dsh.nix\` version and both per-architecture pnpm hashes, regenerates \`lib/official-bundles.json\`, verifies every reachable fixed-output derivation with a cache-disabled rebuild before the package build, runs the build and all gates, and signs the commit with the CI key. Merge only after human review."
           fi
