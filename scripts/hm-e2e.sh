@@ -494,7 +494,8 @@ cmp -s "$expected_file" "$marker_file" ||
 # the HM profile link directly through a shim.  This keeps upstream tests as
 # the source of truth while making the installed package the system under test.
 upstream_work="$tmp/upstream-built-e2e"
-if ! bash "$repo_root/scripts/run-upstream-built-e2e.sh" \
+if ! DSH_TEST_LIB_EXEC_ARGV="--expose-internals --require $pkg_out/lib/dsh-builtin-compat.cjs" \
+	bash "$repo_root/scripts/run-upstream-built-e2e.sh" \
 	"$dsh_bin" "$dev_real" "$upstream_work" "$node_bin" >"$tmp/upstream-built-e2e.log" 2>&1; then
 	cat "$tmp/upstream-built-e2e.log" >&2
 	fail "upstream built-dsh e2e failed (see $tmp/upstream-built-e2e.log)"
