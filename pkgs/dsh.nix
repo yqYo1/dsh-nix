@@ -148,6 +148,25 @@ let
         --outDir "$out/lib" read-profile-template.ts)
       rm "$out/lib/read-profile-template.ts"
       mv "$out/lib/read-profile-template.js" "$out/lib/read-profile-template.mjs"
+      ${
+        if patchedAddon == null then
+          ""
+        else
+          ''
+            # The dev/test output feeds the upstream test-support drivers.
+            # Apply the same GCC 16 addon patch here so those drivers do not
+            # load the unpatched prebuild on this toolchain.
+            addon_abi=${if stdenv.hostPlatform.isAarch64 then "linux-arm64-gnu" else "linux-x64-gnu"}
+            addon_pkg=$(find "$out/node_modules/.pnpm" -type d \
+              -path "*/node_modules/node-addon-require-builtin-''${addon_abi}" -print -quit)
+            if [ -z "$addon_pkg" ]; then
+              echo "dshBuild patched addon: node-addon-require-builtin-''${addon_abi}@0.1.9 not found" >&2
+              exit 1
+            fi
+            install -Dm444 "${patchedAddon}/lib/require_builtin.node" \
+              "$addon_pkg/prebuilt/''${addon_abi}-napi-v9.node"
+          ''
+      }
       runHook postInstall
     '';
 

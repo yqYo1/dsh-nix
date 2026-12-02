@@ -509,14 +509,8 @@ export function testProfileResolution(mode: ExampleMode): void {
         );
         expect(evidence.sourceLeafCjs).not.toBe(evidence.sourceLeafExplicitCjs);
         expect(evidence.executor).toBe(true);
-        // dsh-nix's HM-installed launcher adds its builtin-compat preload
-        // flags; upstream's plain built bin has none.  Keep both shapes
-        // explicit instead of weakening the assertion to a subset.
-        const libExecArgv = (process.env.DSH_TEST_LIB_EXEC_ARGV ?? "")
-          .split(/\s+/)
-          .filter(Boolean);
         expect(evidence.execArgv).toEqual(
-          mode === "src" ? launch.args.slice(0, 2) : libExecArgv,
+          mode === "src" ? launch.args.slice(0, 2) : [],
         );
         for (const name of ["tools", "agent-loop"]) {
           const selected = mode === "src" ? "src/index.ts" : "lib/index.js";

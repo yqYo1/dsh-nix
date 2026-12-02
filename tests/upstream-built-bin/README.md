@@ -9,7 +9,6 @@ The full upstream suite is retained, including `testProfileResolution`; the
 runner links the installed package's `packages/` view at the test root so the
 built-module assertions resolve against the HM output. The Node shim created by
 the runner forwards the suite's built-CLI invocations to the activated
-`$HOME/.nix-profile/bin/dsh`. dsh-nix's launcher adds `dsh-builtin-compat`
-preload flags, so the profile-resolution assertion receives those expected
-flags through `DSH_TEST_LIB_EXEC_ARGV` instead of assuming the upstream plain
-Node shape.
+`$HOME/.nix-profile/bin/dsh`. The HM package is built with the same patched
+addon as the flake package, so the upstream profile-resolution assertion uses
+its normal plain-Node expectation.

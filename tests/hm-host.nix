@@ -12,6 +12,11 @@ let
   inherit (pkgs) lib;
   hmLib = import (hmPath + "/lib") { inherit lib; };
   profilesLib = import ../lib/profiles.nix { inherit lib; };
+  patchedAddon = pkgs.callPackage ../pkgs/node-addon-require-builtin.nix { };
+  dshPackage = pkgs.callPackage ../pkgs/dsh.nix {
+    src = dshSrc;
+    inherit patchedAddon;
+  };
   inBoxNames = [
     "@deepseek-ai/dsh-base"
     "@deepseek-ai/dsh-web-app"
@@ -24,6 +29,7 @@ let
       dshSrc
       ;
     buildPkgsFor = _: pkgs;
+    dshPackageFor = _: dshPackage;
   };
 
   # Genuine user-declared buildNpmPackage plugin, passed RAW (no
@@ -57,8 +63,10 @@ let
     programs.dsh = {
       enable = true;
       # The ACTUAL packaged CLI, installed EXACTLY through home.packages
-      # (the module wraps nothing and rewrites no symlinks).
-      package = pkgs.callPackage ../pkgs/dsh.nix { src = dshSrc; };
+      # (the module wraps nothing and rewrites no symlinks).  Use the same
+      # patched addon as the flake package; the fixture must not silently
+      # exercise the unpatched fallback.
+      package = dshPackage;
       homePatchesFile = null;
       settings = { };
       profiles = {
