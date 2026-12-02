@@ -274,6 +274,11 @@ nix fmt >/dev/null
 nix flake check --no-update-lock-file --no-write-lock-file --system "$SYSTEM"
 nix flake check ./tests --no-update-lock-file --no-write-lock-file --system "$SYSTEM"
 
+# The pnpm hashes above are discovered from real mismatches.  Also verify every
+# reachable FOD, with cached outputs rebuilt, so a Draft PR cannot be opened
+# with a stale fetch source that the normal flake checks would substitute.
+bash "$repo_root/scripts/check-fods.sh" "$SYSTEM"
+
 # Real host Home Manager gate (same command as CI): must pass AFTER both
 # flake checks and BEFORE changed=true is emitted. No shims, no
 # skips — a red gate fails closed and no PR is opened.
