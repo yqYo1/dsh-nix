@@ -240,6 +240,9 @@ set_version "$VERSION"
 set_readme_version "$VERSION"
 discover_hash x86_64-linux
 discover_hash aarch64-linux
+# Validate every FOD before the final package build.  Building first would
+# allow a stale FOD to be substituted into the build before the gate notices.
+bash "$repo_root/scripts/check-fods.sh" "$SYSTEM"
 EVAL_VERSION=$(nix eval --no-update-lock-file --no-write-lock-file --raw ".#packages.${SYSTEM}.dsh.version")
 if [ "$EVAL_VERSION" != "$VERSION" ]; then
 	echo "update-dsh.sh: evaluated package version ${EVAL_VERSION} != upstream ${VERSION}" >&2
