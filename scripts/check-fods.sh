@@ -25,14 +25,33 @@ nix_flags=(
 	--no-write-lock-file
 )
 
-echo "fod-check: enumerating derivations for $system"
-nix flake show --json "${nix_flags[@]}" --system "$system" >"$tmp/root.json"
-(
-	cd "$repo_root/tests"
-	nix flake show --json "${nix_flags[@]}" --system "$system"
-) >"$tmp/tests.json"
+echo "fod-check: discovering flake roots and derivations for $system"
+# Do not maintain a list of flakes, outputs, or FODs here.  Every tracked
+# flake root is evaluated, and the JSON walk below collects every derivation
+# reachable from any output it exposes.  A new flake or output is therefore
+# picked up automatically.
+mapfile -t flake_dirs < <(
+	git -C "$repo_root" ls-files '*flake.nix' |
+		sed 's#/flake\.nix$##; s#^flake\.nix$##' |
+		sort -u
+)
+if [ "${#flake_dirs[@]}" -eq 0 ]; then
+	echo "fod-check: no tracked flake.nix files found" >&2
+	exit 1
+fi
 
-python3 - "$system" "$tmp/root.json" "$tmp/tests.json" >"$tmp/installables.txt" <<'PY'
+: >"$tmp/flake-manifest.txt"
+index=0
+for flake_dir in "${flake_dirs[@]}"; do
+	(
+		cd "$repo_root/$flake_dir"
+		nix flake show --json "${nix_flags[@]}" --system "$system"
+	) >"$tmp/flake-$index.json"
+	printf '%s\t%s\n' "$flake_dir" "$tmp/flake-$index.json" >>"$tmp/flake-manifest.txt"
+	index=$((index + 1))
+done
+
+python3 - "$tmp/flake-manifest.txt" >"$tmp/installables.txt" <<'PY'
 import json
 import sys
 
@@ -46,22 +65,14 @@ def leaves(node, path):
             yield from leaves(value, path + [str(key)])
 
 
-system, *files = sys.argv[1:]
 installables = []
-for file in files:
-    root = json.load(open(file, encoding="utf-8"))
-    prefix = "." if file.endswith("/root.json") else "./tests"
-    for attr in ("packages", "checks", "devShells", "formatter"):
-        value = root.get(attr)
-        if not isinstance(value, dict):
-            continue
-        current = value.get(system)
-        if current is None:
-            continue
-        installables.extend(
-            f"{prefix}#{attr}.{system}.{item}"
-            for item in leaves(current, [])
-        )
+for line in open(sys.argv[1], encoding="utf-8"):
+    flake_dir, manifest = line.rstrip("\n").split("\t", 1)
+    root = json.load(open(manifest, encoding="utf-8"))
+    prefix = "." if flake_dir == "" else f"./{flake_dir}"
+    for output in leaves(root, []):
+        installables.append(f"{prefix}#{output}")
+
 for item in sorted(set(installables)):
     print(item)
 PY
