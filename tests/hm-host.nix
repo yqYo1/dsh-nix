@@ -120,6 +120,11 @@ in
   # asserts `readlink -f $HOME/.nix-profile/bin/dsh` lands exactly here.
   packageOutPath = config.programs.dsh.package.outPath;
   packageDrvPath = config.programs.dsh.package.drvPath;
+  # Full dsh dev/build output: owns the upstream e2e suite and its test-only
+  # dependencies.  It is a test input only; the HM-installed package above is
+  # the executable under test.
+  packageDevOutPath = config.programs.dsh.package.dev.outPath;
+  packageDev = config.programs.dsh.package.dev;
   # Project-pinned node (tests-flake nixpkgs, the same pkgs the profiles
   # build with): the script realises this derivation and runs its runtime
   # probes with bin/node, never an ambient runtime.
