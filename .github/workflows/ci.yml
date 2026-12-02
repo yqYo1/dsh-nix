@@ -109,16 +109,10 @@ jobs:
           esac
           echo "system=${SYSTEM}" >> "$GITHUB_OUTPUT"
 
-      - name: Verify the pnpm dependency hashes from source
+      - name: Verify every fixed-output derivation from source
         run: |
           set -euo pipefail
-          # A fixed-output derivation can be substituted from Cachix without
-          # ever validating its recorded hash.  Realise it, then force a local
-          # rebuild so a stale hash cannot be hidden by the cache.
-          nix build .#packages.x86_64-linux.dsh.pnpmDeps --no-link \
-            --accept-flake-config --no-update-lock-file --no-write-lock-file
-          nix build .#packages.x86_64-linux.dsh.pnpmDeps --no-link --rebuild \
-            --accept-flake-config --no-update-lock-file --no-write-lock-file
+          bash scripts/check-fods.sh "${{ steps.arch.outputs.system }}"
 
       - name: Flake check (tests, test/profile + pinned-HM checks)
         run: |
@@ -211,15 +205,10 @@ jobs:
             ]) a.requireBuiltin(id);
           ' "$addon/lib/require_builtin.node"
 
-      - name: Verify the ARM64 pnpm dependency hashes from source
+      - name: Verify every fixed-output derivation from source
         run: |
           set -euo pipefail
-          # Cachix can satisfy the fixed-output path without proving the
-          # recorded hash.  Force a local rebuild before consuming it.
-          nix build .#packages.aarch64-linux.dsh.pnpmDeps --no-link \
-            --accept-flake-config --no-update-lock-file --no-write-lock-file
-          nix build .#packages.aarch64-linux.dsh.pnpmDeps --no-link --rebuild \
-            --accept-flake-config --no-update-lock-file --no-write-lock-file
+          bash scripts/check-fods.sh aarch64-linux
 
       - name: Build the ARM64 runtime package
         run: |
