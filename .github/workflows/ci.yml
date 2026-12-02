@@ -109,6 +109,11 @@ jobs:
           esac
           echo "system=${SYSTEM}" >> "$GITHUB_OUTPUT"
 
+      - name: Verify every fixed-output derivation from source
+        run: |
+          set -euo pipefail
+          bash scripts/check-fods.sh "${{ steps.arch.outputs.system }}"
+
       - name: Flake check (tests, test/profile + pinned-HM checks)
         run: |
           set -euo pipefail
@@ -199,6 +204,11 @@ jobs:
               "internal/modules/esm/resolve",
             ]) a.requireBuiltin(id);
           ' "$addon/lib/require_builtin.node"
+
+      - name: Verify every fixed-output derivation from source
+        run: |
+          set -euo pipefail
+          bash scripts/check-fods.sh aarch64-linux
 
       - name: Build the ARM64 runtime package
         run: |
