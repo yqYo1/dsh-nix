@@ -200,7 +200,9 @@ pkg_out=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --
 	fail "could not evaluate packaged dsh outPath"
 pkg_drv=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --no-write-lock-file --expr "let h = $base; in h.packageDrvPath") ||
 	fail "could not evaluate packaged dsh drvPath"
-echo "hm host e2e: eval gate passed; activation drv $drv; package $pkg_out; package drv $pkg_drv; user-npm $expected_usernpm (pkg $usernpm_out); node $node_out"
+dev_out=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --no-write-lock-file --expr "let h = $base; in h.packageDevOutPath") ||
+	fail "could not evaluate dsh dev output for the upstream e2e suite"
+echo "hm host e2e: eval gate passed; activation drv $drv; package $pkg_out; package drv $pkg_drv; dev $dev_out; user-npm $expected_usernpm (pkg $usernpm_out); node $node_out"
 
 # --- daemon gate: scratch NIX_STATE_DIR must not mean a local empty store --
 echo "hm host e2e: daemon gate (NIX_REMOTE=$NIX_REMOTE, NIX_STATE_DIR=$NIX_STATE_DIR)..."
@@ -228,6 +230,18 @@ generation=$(readlink -f "$artifact_dir/generation") ||
 test -e "$generation" ||
 	fail "generation target missing ($generation)"
 echo "hm host e2e: generation $generation (GC root: $artifact_dir/generation)"
+
+# --- full dev/build output: upstream e2e tests and test-only deps ----------
+# The suite comes from the pinned dsh dev output; the executable under test
+# remains the HM-installed package above.  Realise it explicitly so a broken
+# test/build tree fails before running the suite.
+nix build --impure --accept-flake-config --no-update-lock-file --no-write-lock-file --out-link "$tmp/upstream-dev" --expr "let h = $base; in h.packageDev" \
+	-L 2>"$tmp/upstream-dev-build.log" ||
+	fail "nix build of dsh dev output failed (see $tmp/upstream-dev-build.log)"
+dev_real=$(readlink -f "$tmp/upstream-dev") || fail "dsh dev out-link is dangling"
+[[ $dev_real == "$dev_out" ]] ||
+	fail "dsh dev out-link ($dev_real) != evaluated path ($dev_out)"
+echo "hm host e2e: upstream e2e test tree $dev_real"
 
 # --- shared-DB proof: the installed dsh link resolves to the evaluated
 # output path.  Derivation-path equality is not stable here: the test and the
@@ -474,6 +488,21 @@ fi
 printf 'activated\ndisposed\n' >"$expected_file"
 cmp -s "$expected_file" "$marker_file" ||
 	fail "lifecycle marker mismatch; observed: $(cat "$marker_file" 2>/dev/null || true)"
+
+# --- upstream built-dsh e2e against the HM-installed executable ------------
+# The complete upstream apps/cli/tests tree comes from the pinned dsh dev
+# output at run time; TARGETS selects the files that execute the built CLI.
+# A shim at the path the upstream suite expects forwards to the HM profile
+# binary, so the installed package is the system under test and upstream test
+# changes are followed automatically.
+upstream_work="$tmp/upstream-dsh-e2e"
+if ! bash "$repo_root/scripts/run-upstream-dsh-e2e.sh" \
+	"$dsh_bin" "$dev_real" "$upstream_work" "$node_bin" >"$tmp/upstream-dsh-e2e.log" 2>&1; then
+	cat "$tmp/upstream-dsh-e2e.log" >&2
+	fail "upstream built-dsh e2e failed (see $tmp/upstream-dsh-e2e.log)"
+fi
+cat "$tmp/upstream-dsh-e2e.log"
+cp "$upstream_work/vitest.log" "$artifact_dir/upstream-dsh-e2e.log"
 
 # --- post guards: real user state untouched ---------------------------------
 verify_post_guards "$guard_after" ||

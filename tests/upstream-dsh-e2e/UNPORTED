@@ -1,0 +1,30 @@
+# Upstream e2e files not executed by this suite.
+#
+# These files do not run the built dsh CLI through apps/cli/lib/bin.js: they
+# exercise source execution, in-process composition, browser-only surfaces, or
+# fixtures. The runner verifies that every upstream *.e2e.ts file is either in
+# TARGETS or in this audited exclusion list, so a new upstream file cannot be
+# omitted silently.
+desktop-host.e2e.ts
+dsh-badge.expected.e2e.ts
+optional-bundle-transitions.e2e.ts
+profiles/acp/tests/cleanup.e2e.ts
+profiles/headless/tests/coding-task.e2e.ts
+profiles/headless/tests/compaction.e2e.ts
+profiles/headless/tests/full-loop.e2e.ts
+profiles/headless/tests/keyless-smoke.e2e.ts
+profiles/headless/tests/ptc.e2e.ts
+profiles/headless/tests/real-model.e2e.ts
+profiles/headless/tests/resume.e2e.ts
+profiles/headless/tests/semantic-checkpoint.expected.e2e.ts
+profiles/headless/tests/session-format-guard.expected.e2e.ts
+profiles/headless/tests/source-tool.built.e2e.ts
+profiles/headless/tests/subagent-diagnostic.expected.e2e.ts
+profiles/headless/tests/subagent-inheritance.expected.e2e.ts
+profiles/headless/tests/todo-write.e2e.ts
+profiles/headless/tests/workspace-context-resume.expected.e2e.ts
+profiles/sdk/plugin-manager.expected.e2e.ts
+profiles/sdk/schedule-resume.e2e.ts
+profiles/sdk/user-questions.e2e.ts
+web-agent-presets.e2e.ts
+web-auth.e2e.ts

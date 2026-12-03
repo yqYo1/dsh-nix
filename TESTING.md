@@ -17,7 +17,8 @@ nix flake check ./tests
 # Real Home Manager activation regression (three generations).
 scripts/hm-activation-contract.sh
 
-# Host-level Home Manager E2E (real activation, profile install and dsh boot).
+# Host-level Home Manager E2E (real activation, profile install, dsh boot and
+# the upstream built-dsh e2e suite).
 nix develop ./tests -c bash scripts/hm-e2e.sh
 ```
 
@@ -52,3 +53,16 @@ profile checks above. The real headless runner path is covered by the separate
 `MOCK-OK` plus exit 0.
 
 - `tests/test-flake-contract.nix` — the root/tests flake separation contract.
+
+## Upstream built-dsh e2e
+
+`scripts/hm-e2e.sh` runs the upstream `apps/cli/tests` files selected by
+`tests/upstream-dsh-e2e/TARGETS` against the `dsh` executable installed by
+Home Manager. The test tree is copied from the pinned dsh dev output at run
+time; no test source is vendored in this repository, so upstream additions and
+changes are followed automatically. Test-only dependencies and test fixtures
+come from the dsh dev output, while the installed package's `packages/` view is
+used for the CLI under test. A Node shim at the suite's expected
+`apps/cli/lib/bin.js` path forwards each invocation to the activated `dsh`.
+The run realises the full dev/test closure (roughly 2.5 GiB) and is therefore
+heavier than the other host checks.

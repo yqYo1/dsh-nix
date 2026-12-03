@@ -12,6 +12,11 @@ let
   inherit (pkgs) lib;
   hmLib = import (hmPath + "/lib") { inherit lib; };
   profilesLib = import ../lib/profiles.nix { inherit lib; };
+  patchedAddon = pkgs.callPackage ../pkgs/node-addon-require-builtin.nix { };
+  dshPackage = pkgs.callPackage ../pkgs/dsh.nix {
+    src = dshSrc;
+    inherit patchedAddon;
+  };
   inBoxNames = [
     "@deepseek-ai/dsh-base"
     "@deepseek-ai/dsh-web-app"
@@ -24,6 +29,7 @@ let
       dshSrc
       ;
     buildPkgsFor = _: pkgs;
+    dshPackageFor = _: dshPackage;
   };
 
   # Genuine user-declared buildNpmPackage plugin, passed RAW (no
@@ -57,8 +63,10 @@ let
     programs.dsh = {
       enable = true;
       # The ACTUAL packaged CLI, installed EXACTLY through home.packages
-      # (the module wraps nothing and rewrites no symlinks).
-      package = pkgs.callPackage ../pkgs/dsh.nix { src = dshSrc; };
+      # (the module wraps nothing and rewrites no symlinks).  Use the same
+      # patched addon as the flake package; the fixture must not silently
+      # exercise the unpatched fallback.
+      package = dshPackage;
       homePatchesFile = null;
       settings = { };
       profiles = {
@@ -120,6 +128,11 @@ in
   # asserts `readlink -f $HOME/.nix-profile/bin/dsh` lands exactly here.
   packageOutPath = config.programs.dsh.package.outPath;
   packageDrvPath = config.programs.dsh.package.drvPath;
+  # Full dsh dev/build output: owns the upstream e2e suite and its test-only
+  # dependencies.  It is a test input only; the HM-installed package above is
+  # the executable under test.
+  packageDevOutPath = config.programs.dsh.package.dev.outPath;
+  packageDev = config.programs.dsh.package.dev;
   # Project-pinned node (tests-flake nixpkgs, the same pkgs the profiles
   # build with): the script realises this derivation and runs its runtime
   # probes with bin/node, never an ambient runtime.
