@@ -160,7 +160,7 @@ let
             addon_pkg=$(find "$out/node_modules/.pnpm" -type d \
               -path "*/node_modules/node-addon-require-builtin-''${addon_abi}" -print -quit)
             if [ -z "$addon_pkg" ]; then
-              echo "dshBuild patched addon: node-addon-require-builtin-''${addon_abi}@0.1.9 not found" >&2
+              echo "dshBuild patched addon: node-addon-require-builtin-''${addon_abi} not found" >&2
               exit 1
             fi
             install -Dm444 "${patchedAddon}/lib/require_builtin.node" \
@@ -279,7 +279,7 @@ stdenv.mkDerivation {
           addon_pkg=$(find "$out/node_modules/.pnpm" -type d \
             -path "*/node_modules/node-addon-require-builtin-''${addon_abi}" -print -quit)
           if [ -z "$addon_pkg" ]; then
-            echo "patched addon: node-addon-require-builtin-''${addon_abi}@0.1.9 not found" >&2
+            echo "patched addon: node-addon-require-builtin-''${addon_abi} not found" >&2
             exit 1
           fi
           install -Dm444 "${patchedAddon}/lib/require_builtin.node" \

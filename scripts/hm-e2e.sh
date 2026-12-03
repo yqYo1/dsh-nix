@@ -490,17 +490,19 @@ cmp -s "$expected_file" "$marker_file" ||
 	fail "lifecycle marker mismatch; observed: $(cat "$marker_file" 2>/dev/null || true)"
 
 # --- upstream built-dsh e2e against the HM-installed executable ------------
-# The suite is copied from the pinned dsh dev output at run time and invokes
-# the HM profile link directly through a shim.  This keeps upstream tests as
-# the source of truth while making the installed package the system under test.
-upstream_work="$tmp/upstream-built-e2e"
-if ! bash "$repo_root/scripts/run-upstream-built-e2e.sh" \
-	"$dsh_bin" "$dev_real" "$upstream_work" "$node_bin" >"$tmp/upstream-built-e2e.log" 2>&1; then
-	cat "$tmp/upstream-built-e2e.log" >&2
-	fail "upstream built-dsh e2e failed (see $tmp/upstream-built-e2e.log)"
+# The complete upstream apps/cli/tests tree comes from the pinned dsh dev
+# output at run time; TARGETS selects the files that execute the built CLI.
+# A shim at the path the upstream suite expects forwards to the HM profile
+# binary, so the installed package is the system under test and upstream test
+# changes are followed automatically.
+upstream_work="$tmp/upstream-dsh-e2e"
+if ! bash "$repo_root/scripts/run-upstream-dsh-e2e.sh" \
+	"$dsh_bin" "$dev_real" "$upstream_work" "$node_bin" >"$tmp/upstream-dsh-e2e.log" 2>&1; then
+	cat "$tmp/upstream-dsh-e2e.log" >&2
+	fail "upstream built-dsh e2e failed (see $tmp/upstream-dsh-e2e.log)"
 fi
-cat "$tmp/upstream-built-e2e.log"
-cp "$upstream_work/vitest.log" "$artifact_dir/upstream-built-e2e.log"
+cat "$tmp/upstream-dsh-e2e.log"
+cp "$upstream_work/vitest.log" "$artifact_dir/upstream-dsh-e2e.log"
 
 # --- post guards: real user state untouched ---------------------------------
 verify_post_guards "$guard_after" ||
