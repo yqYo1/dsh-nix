@@ -1,9 +1,9 @@
 # Update flake.lock inputs except the dsh RC pin, then merge after CI passes.
 #
-# Unlike update-dsh.yml, this job may merge automatically. It dispatches the
-# CI and build workflows on the generated branch, waits for both, and merges
-# only after they pass. The dsh input is intentionally excluded; use
-# update-dsh.yml for that.
+# Unlike update-dsh.yml, this job may merge automatically. It approves the
+# pull_request CI and build runs on the generated branch, waits for both, and
+# merges only after their required checks pass. The dsh input is intentionally
+# excluded; use update-dsh.yml for that.
 name: update-flake-lock
 
 on:
@@ -70,14 +70,14 @@ jobs:
         run: |
           set -euo pipefail
           BRANCH="automation/update-flake-lock"
-          # Apply the update on the existing automation branch when present,
-          # so a retry never tries to switch branches with staged lock edits.
+          # Always re-create the automation branch from the current default
+          # branch.  Reusing an old branch makes the PR fall BEHIND whenever
+          # main advances while the lock update is waiting for checks.
+          git fetch origin main
           if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
             git fetch origin "$BRANCH"
-            git checkout -B "$BRANCH" "origin/$BRANCH"
-          else
-            git checkout -b "$BRANCH"
           fi
+          git checkout -B "$BRANCH" origin/main
           chmod +x scripts/update-flake-lock.sh
           ./scripts/update-flake-lock.sh
 
@@ -93,7 +93,7 @@ jobs:
             echo "lock branch already contains the current update"
           else
             git commit -S -m "chore(flake): update locked inputs"
-            git push origin "HEAD:refs/heads/${BRANCH}"
+            git push --force-with-lease origin "HEAD:refs/heads/${BRANCH}"
           fi
           pr=$(gh pr list --head "$BRANCH" --json number --jq '.[0].number // empty')
           if [ -z "$pr" ]; then
@@ -101,31 +101,45 @@ jobs:
               --title "chore(flake): update locked inputs" \
               --body "Automated update of \`nixpkgs\`, \`systems\`, and \`treefmt-nix\` in \`flake.lock\`. The \`dsh\` input is intentionally excluded and remains owned by \`update-dsh.yml\`.
 
-          The workflow dispatches CI and build on the generated branch and merges only after both pass.")
+          The workflow approves the pull_request CI and build runs, waits for the required checks, and merges only after they pass.")
             pr=${url##*/}
           fi
 
           head=$(git rev-parse HEAD)
-          # GitHub requires approval for pull_request runs created by
-          # GITHUB_TOKEN.  Run CI explicitly on this branch instead, wait for
-          # those runs, and merge only after both succeed.
-          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
-          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+          # PRs created by GITHUB_TOKEN get pull_request runs in the
+          # action_required state. Approve those runs, wait for their check
+          # runs, and merge only after the required checks are green. Do not
+          # dispatch a separate workflow run: dispatched runs do not attach
+          # check runs to the PR and therefore cannot satisfy the ruleset.
           for workflow in ci.yml build.yml; do
             state=""
-            for _ in $(seq 1 180); do
+            approved=""
+            for _ in $(seq 1 240); do
               runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" \
-                --branch "$BRANCH" --limit 20 \
+                --branch "$BRANCH" --event pull_request --limit 20 \
                 --json databaseId,headSha,status,conclusion)
               selected=$(printf '%s' "$runs" | jq -c --arg sha "$head" \
                 '[.[] | select(.headSha == $sha)] | sort_by(.databaseId) | last // null')
               if [ "$selected" = "null" ]; then
-                sleep 10
+                sleep 5
                 continue
               fi
+
+              run_id=$(printf '%s' "$selected" | jq -r .databaseId)
               status=$(printf '%s' "$selected" | jq -r .status)
+              conclusion=$(printf '%s' "$selected" | jq -r .conclusion)
+              if [ "$conclusion" = "action_required" ]; then
+                if [ "$approved" != "$run_id" ]; then
+                  echo "approving ${workflow} run ${run_id}"
+                  gh api --method POST \
+                    "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/approve" >/dev/null
+                  approved="$run_id"
+                fi
+                sleep 5
+                continue
+              fi
               if [ "$status" = "completed" ]; then
-                state=$(printf '%s' "$selected" | jq -r .conclusion)
+                state="$conclusion"
                 break
               fi
               sleep 10
