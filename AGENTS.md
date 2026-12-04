@@ -4,34 +4,43 @@
 
 This repository packages DeepSeek Harness (`dsh`) with Nix and provides the
 Home Manager module, profile builder, bundle packages, tests, and release
-automation. Supported platforms are `x86_64-linux` and `aarch64-linux`.
+automation. Public usage, supported platforms, and user-facing behavior belong
+in `README.md`; architecture and terminology belong in `docs/architecture.md`.
 
-Keep this file to stable operating rules. Put procedures in skills, public
-usage in `README.md`, architecture in `docs/architecture.md`, and test
-commands/coverage in `TESTING.md`.
+This file contains long-lived operating rules only. Do not put current
+versions, current defects, problem inventories, test counts, required-check
+snapshots, or other values that change as work progresses here.
 
-## Working notes: problems and constraints
+## Working notes and current state
 
-Active working notes live in `.agent-notes/`, which is intentionally gitignored.
+The gitignored `.agent-notes/` directory has fixed destinations:
 
-- **Every defect, missing capability, regression, test gap, documentation
-  mismatch, or automation gap discovered during review, CI, or implementation
-  must be recorded in `.agent-notes/problems.md` at discovery time.** Do not
-  leave it only in chat, a PR comment, or an unrecorded thought.
+- `.agent-notes/problems.md` — active defects, missing capabilities,
+  regressions, test gaps, documentation mismatches, and automation gaps.
+- `.agent-notes/constraints.md` — permanent boundaries that cannot be removed
+  within the current requirements.
+- `.agent-notes/design-decisions.md` — confirmed design choices.
+- `.agent-notes/operations.md` — transient runbook: current baseline,
+  versions, supported test platforms, commands, check names, test inventory,
+  and automation behavior.
+- `.agent-notes/todo.md` — pointer only; it is not a second backlog.
+
+Rules:
+
+- **When a defect or gap is discovered, record it in
+  `.agent-notes/problems.md` at discovery time.** Do not leave it only in chat,
+  a PR comment, a review, or an unrecorded thought.
 - Record permanent boundaries in `.agent-notes/constraints.md`; do not schedule
   them as fixes unless the requirement changes.
 - Record confirmed design choices in `.agent-notes/design-decisions.md`.
-- Keep both documents active-only: update the baseline (`main` revision and
-  pinned dsh version), add the evidence and next action when a gap is found,
-  and remove or rewrite an entry when it is resolved. Do not append incident
-  history.
-- A problem entry must state: impact, evidence, and next action. A constraint
-  entry must state why it cannot be removed within the current requirements.
-- `.agent-notes/todo.md` is not a second backlog; active work points to the
-  problem IDs.
-
-Current active gaps are the P1–P8 entries in `.agent-notes/problems.md`.
-Review that file before planning test or automation work.
+- Keep these notes active-only. Update the baseline when it changes, include
+  impact/evidence/next action for problems, and remove an entry when resolved.
+  Do not append incident history.
+- For the current problem list, also check GitHub issues. The local
+  `problems.md` is the fixed local mirror for unreported or repo-internal gaps.
+- Before planning test, CI, or release work, read
+  `.agent-notes/operations.md` and the relevant problem entries. Do not copy
+  their changing values into this file.
 
 ## Git and review workflow
 
@@ -44,65 +53,53 @@ Review that file before planning test or automation work.
 - The configured merge method is squash; keep the PR title as the commit
   subject and leave the merge body empty unless the user asks otherwise.
 - Do not merge without the user's merge instruction unless the task explicitly
-  authorizes automatic merging (for example the flake-lock automation).
+  authorizes automatic merging.
 - After a PR merge, synchronize the default branch and remove the merged local
   worktree/branch.
 
 ## Tests and evidence
 
-Run the narrowest relevant checks first, then the repository gates:
+- Run the narrowest relevant checks first, then the repository gates. The
+  current commands are maintained in `.agent-notes/operations.md` and
+  `TESTING.md`.
+- Do not claim a test passed from a cached derivation alone. Fixed-output
+  derivations must be verified with substituters disabled through the
+  repository's FOD gate.
+- Treat test-only generated output as local: use a gitignored repository path or
+  `$TMPDIR`; do not create it in `$HOME` or outside the repository.
+- Report exact commands, failures, and evidence. Do not substitute a plausible
+  result for an execution that did not happen.
 
-```sh
-nix fmt
-nix flake check
-nix flake check ./tests
-scripts/check-fods.sh x86_64-linux
-nix develop ./tests -c bash scripts/hm-e2e.sh
-```
+## Upstream built-dsh e2e
 
-- Do not claim a test passed from a cached derivation alone. For FODs, verify
-  with substituters disabled; `scripts/check-fods.sh` is the repository gate.
-- `scripts/check-fods.sh` covers tracked flake roots, reachable outputs, and
-  the requested supported system. It does not cover external flake inputs,
-  user-specific Home Manager configurations, unreachable definitions, or new
-  systems; record any required extension as a problem.
-- Keep test-only generated output under a gitignored repository path such as
-  `target/` or `$TMPDIR`; do not create it in `$HOME` or outside the repository.
-
-## Upstream built-dsh e2e boundary
-
-- Test source is not vendored. `scripts/run-upstream-dsh-e2e.sh` copies
-  `apps/cli/tests` from the pinned `dshPackage.dev` output at run time.
-- `TARGETS` contains the 32 files that execute the built CLI through
-  `apps/cli/lib/bin.js`.
-- `UNPORTED` contains the 23 audited files that do not execute the built CLI;
-  they are not executed by this suite.
-- Existing listed-file content changes follow the pinned dev output. New or
-  renamed upstream `*.e2e.ts` files fail the runner until classified in
-  `TARGETS` or `UNPORTED`; do not silently omit them.
-- The executable under test is the Home Manager-installed `dsh`; test-support
-  packages and fixtures are an explicit dev-output exception.
-- The upstream suite is network-open. It is not a no-network test; proxy
-  variables are cleared, but no egress namespace is established.
+- Do not vendor upstream test source. The runner copies the test tree from the
+  pinned dsh development output at run time.
+- `tests/upstream-dsh-e2e/TARGETS` and `UNPORTED` are the classification
+  source of truth; do not duplicate their contents or counts in this file.
+- New or renamed upstream e2e files must be explicitly classified. Do not omit
+  them silently; the runner is fail-closed.
+- The executable under test is the Home Manager-installed `dsh`. Test-support
+  packages and fixtures are an explicit development-output exception.
 - Run each target independently and preserve the complete failure inventory;
-  do not replace a failing file with a test-name filter.
+  do not hide a failing target with a test-name filter.
+- The current network boundary and test inventory are recorded in
+  `.agent-notes/operations.md`, not assumed to be permanent.
 
 ## CI and release automation
 
-- The required status checks are `root-checks`, `tests-checks`, `hm-e2e`,
-  `aarch64-eval`, `aarch64-runtime`, and `dsh_build`.
-- `update-dsh.yml` creates a Draft PR only after the FOD gate, build, flake
-  checks, and host HM E2E pass. It does not merge, retag, or push to `main`.
-- `update-flake-lock.yml` recreates the automation branch from current `main`,
-  approves the PR's `pull_request` CI/build runs, waits for the required
-  checks, and then auto-merges. Dispatched workflow runs do not attach check
-  runs to the PR and are not a substitute for the PR runs.
-- `GITHUB_TOKEN`-created PRs start their `pull_request` runs in
-  `action_required`; that approval is a queue operation, not a check bypass.
-- A token-authenticated auto-merge does not trigger a second push-triggered
-  `main` workflow; PR required checks are the merge evidence unless a
-  post-merge verification is explicitly dispatched.
-- `tag-dsh-version` tags merged `main`; it must not run a bypass merge.
+- The repository ruleset defines the required checks. Do not duplicate the
+  current check list here; see `.agent-notes/operations.md` for the local
+  snapshot.
+- No workflow may bypass required checks, required signatures, or branch
+  protection. Approval of an `action_required` run is a queue operation, not a
+  bypass.
+- Automation that is explicitly designed to merge may do so only after its
+  defined checks pass. Other automation, including the dsh release updater,
+  stops at a Draft PR or a review gate.
+- Keep authorization boundaries in the workflow: do not add `--admin`, raw
+  merge APIs, direct `main` pushes, or ruleset weakening.
+- Current workflow behavior and post-merge limitations belong in
+  `.agent-notes/operations.md` and the workflow files, not in this file.
 
 ## Public documentation
 
