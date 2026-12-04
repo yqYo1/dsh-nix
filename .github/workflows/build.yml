@@ -1,5 +1,9 @@
 name: "build"
 
+# Cachix actions in this repository are pull-only unless a step explicitly
+# pushes a user-facing package path.  Never publish checks, dev shells,
+# test-support, or the dsh build output as a side effect of a test job.
+
 permissions:
   contents: read
 
@@ -20,9 +24,28 @@ jobs:
         with:
           name: yqyo1
           authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
+          skipPush: true
       - name: Verify every fixed-output derivation before the build
         run: |
           set -euo pipefail
           bash scripts/check-fods.sh x86_64-linux
-      - run: nix build --no-update-lock-file --no-write-lock-file --accept-flake-config
+      - name: Build user-facing packages
+        run: |
+          set -euo pipefail
+          nix build \
+            .#dsh \
+            .#dshBundleCodex \
+            .#dshBundleClaudeCode \
+            --no-link --accept-flake-config --no-update-lock-file --no-write-lock-file
       - run: nix run --no-update-lock-file --no-write-lock-file --accept-flake-config . -- --version
+      - name: Push user-facing packages to Cachix
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          paths=(
+            "$(nix path-info .#dsh)"
+            "$(nix path-info .#dshBundleCodex)"
+            "$(nix path-info .#dshBundleClaudeCode)"
+          )
+          cachix push yqyo1 "${paths[@]}"

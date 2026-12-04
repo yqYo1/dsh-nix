@@ -4,6 +4,8 @@
 # the same gates as the PR so a post-merge regression is caught immediately.
 # Root and tests flake checks run in parallel; the host Home Manager E2E waits
 # for the tests check.  No gate is continue-on-error or masked.
+# Cachix is pull-only in these jobs; only the user-facing ARM runtime package
+# is pushed explicitly after it passes its checks.
 name: ci
 
 on:
@@ -37,6 +39,7 @@ jobs:
         with:
           name: yqyo1
           authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
+          skipPush: true
 
       - name: Assert Nix >= 2.26 (relative path inputs in tests/flake.nix)
         run: |
@@ -87,6 +90,7 @@ jobs:
         with:
           name: yqyo1
           authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
+          skipPush: true
 
       - name: Assert Nix >= 2.26 (relative path inputs in tests/flake.nix)
         run: |
@@ -138,6 +142,7 @@ jobs:
         with:
           name: yqyo1
           authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
+          skipPush: true
 
       - name: Assert Nix >= 2.26 (relative path inputs in tests/flake.nix)
         run: |
@@ -188,6 +193,7 @@ jobs:
         with:
           name: yqyo1
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
 
       - name: Validate the ARM64 patched addon
         run: |
@@ -226,6 +232,14 @@ jobs:
             echo "ARM64 wrapper still preloads the compat shim" >&2
             exit 1
           fi
+
+      - name: Push the ARM64 runtime package to Cachix
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          dsh=$(nix path-info .#packages.aarch64-linux.dsh)
+          cachix push yqyo1 "$dsh"
 
   aarch64-eval:
     runs-on: ubuntu-latest
