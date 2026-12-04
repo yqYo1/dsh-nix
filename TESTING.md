@@ -59,10 +59,11 @@ profile checks above. The real headless runner path is covered by the separate
 `scripts/hm-e2e.sh` runs the upstream `apps/cli/tests` files selected by
 `tests/upstream-dsh-e2e/TARGETS` against the `dsh` executable installed by
 Home Manager. The test tree is copied from the pinned dsh dev output at run
-time; no test source is vendored in this repository, so upstream additions and
-changes are followed automatically. Test-only dependencies and test fixtures
-come from the dsh dev output, while the installed package's `packages/` view is
-used for the CLI under test. A Node shim at the suite's expected
-`apps/cli/lib/bin.js` path forwards each invocation to the activated `dsh`.
-The run realises the full dev/test closure (roughly 2.5 GiB) and is therefore
-heavier than the other host checks.
+time; no test source is vendored in this repository. Content changes in
+already-listed files are followed automatically, but a new or renamed upstream
+`*.e2e.ts` file fails until it is classified in `TARGETS` or `UNPORTED`.
+Test-only dependencies, fixtures, and test-support packages come from the dsh
+dev output; the installed package view is used for the CLI under test. A Node
+shim at the suite's expected `apps/cli/lib/bin.js` path forwards each
+invocation to the activated `dsh`. The run realises the full dev/test closure
+(roughly 2.5 GiB) and is therefore heavier than the other host checks.
