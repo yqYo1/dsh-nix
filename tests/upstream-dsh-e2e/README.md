@@ -4,8 +4,8 @@
 CLI. The files are not stored in this repository: `scripts/run-upstream-dsh-e2e.sh`
 copies the complete upstream test tree from the pinned dsh dev output and runs
 the selected files, one at a time, against the Home Manager-installed
-executable. Test-only fixtures come from the dev output; installed package
-paths remain authoritative.
+executable. Test-only fixtures and test-support packages come from the dev
+output; the installed package view remains authoritative for the CLI itself.
 
 `UNPORTED` records the audited upstream e2e files that do not execute the built
 CLI through `apps/cli/lib/bin.js` (source execution, in-process composition,

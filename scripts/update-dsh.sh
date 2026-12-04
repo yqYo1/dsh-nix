@@ -256,9 +256,8 @@ else
 	if grep -q "hash mismatch" "$BUILD_LOG"; then
 		cat "$BUILD_LOG" >&2
 		echo "update-dsh.sh: BLOCKED — pnpm store hash changed for ${TAG}." >&2
-		echo 'The package owner must update `version` + pnpm `hash` in' >&2
-		echo "pkgs/dsh.nix (owner file; this script never edits it), then re-run." >&2
-		echo "No PR is opened from a red build." >&2
+		echo "The updater could not obtain a stable pnpm hash; no PR is opened." >&2
+		echo "Re-run after resolving the hash-discovery failure; do not commit a guessed hash." >&2
 		exit 3
 	fi
 	cat "$BUILD_LOG" >&2
