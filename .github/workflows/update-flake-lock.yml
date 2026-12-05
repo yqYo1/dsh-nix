@@ -151,3 +151,52 @@ jobs:
             fi
           done
           gh pr merge "$pr" --squash --delete-branch
+
+      - name: Close stale automation branch and PR when no lock change
+        if: steps.update.outputs.changed != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BRANCH="automation/update-flake-lock"
+          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr close "$pr" --delete-branch \
+              --comment "No flake.lock update remains; closing the stale automation PR."
+          else
+            git push origin --delete "$BRANCH" 2>/dev/null || true
+          fi
+
+      - name: Verify main after auto-merge
+        if: steps.update.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          main_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main
+          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref main
+          for workflow in ci.yml build.yml; do
+            state=""
+            for _ in $(seq 1 240); do
+              runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" \
+                --branch main --event workflow_dispatch --limit 20 \
+                --json databaseId,headSha,status,conclusion)
+              selected=$(printf '%s' "$runs" | jq -c --arg sha "$main_sha" \
+                '[.[] | select(.headSha == $sha)] | sort_by(.databaseId) | last // null')
+              if [ "$selected" = "null" ]; then
+                sleep 5
+                continue
+              fi
+              status=$(printf '%s' "$selected" | jq -r .status)
+              if [ "$status" = "completed" ]; then
+                state=$(printf '%s' "$selected" | jq -r .conclusion)
+                break
+              fi
+              sleep 10
+            done
+            if [ "${state:-}" != "success" ]; then
+              echo "post-merge main workflow ${workflow} failed" >&2
+              exit 1
+            fi
+          done
