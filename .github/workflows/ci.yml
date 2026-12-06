@@ -176,11 +176,6 @@ jobs:
           echo "--- hm host e2e evidence (safe listing, no secrets) ---"
           find "${DSH_HM_E2E_ARTIFACT_DIR}" -maxdepth 2 | sort
 
-      - name: Show HM build log (diagnostic)
-        if: always()
-        run: |
-          cat "${{ runner.temp }}/dsh-hm-host-e2e/nix-build.log" || true
-
   hm-e2e-shard:
     needs: tests-checks
     strategy:
