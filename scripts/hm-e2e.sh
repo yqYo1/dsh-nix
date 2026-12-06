@@ -14,6 +14,18 @@ outer_home=${HOME:?hm host e2e: HOME must be set}
 outer_user=${USER:?hm host e2e: USER must be set}
 artifact_dir=${DSH_HM_E2E_ARTIFACT_DIR:-$scratch/dsh-hm-host-e2e-latest}
 
+# The script isolates HOME below, so the Cachix substituter configured in the
+# outer HOME is not visible to these real Nix builds.  A raw `nix build
+# --expr` also does not apply the flake's nixConfig via --accept-flake-config.
+# Pass the public cache settings explicitly; no credentials are needed for
+# substitution, and no token is ever placed in this file or in the test HOME.
+cachix_substituter=${DSH_CACHIX_SUBSTITUTER:-https://yqyo1.cachix.org}
+cachix_public_key=${DSH_CACHIX_PUBLIC_KEY:-yqyo1.cachix.org-1:8v2GAv9lm0AURGOHo92N4+lgAhVE0+v8ou3DFT7hDEg=}
+nix_cache_opts=(
+	--option extra-substituters "$cachix_substituter"
+	--option extra-trusted-public-keys "$cachix_public_key"
+)
+
 # Live-daemon socket: exact unix URI every real Nix CLI is routed to.
 nix_daemon_uri="unix:///nix/var/nix/daemon-socket/socket"
 
@@ -200,6 +212,23 @@ pkg_out=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --
 	fail "could not evaluate packaged dsh outPath"
 pkg_drv=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --no-write-lock-file --expr "let h = $base; in h.packageDrvPath") ||
 	fail "could not evaluate packaged dsh drvPath"
+# The HM fixture must not invent a private dsh shape.  The binary it installs
+# has to be the same output a normal branch build of the root flake produces:
+# `nix build .#dsh`.  Compare both the output and derivation paths, then
+# realise that normal package.  A cache hit is still the exact branch output;
+# a cache miss builds it from this checkout.  If the shapes ever diverge this
+# gate fails instead of running e2e against a different binary.
+root_dsh_out=$(nix eval --raw --accept-flake-config --no-update-lock-file --no-write-lock-file "$repo_root#dsh.outPath") ||
+	fail "could not evaluate root .#dsh outPath"
+root_dsh_drv=$(nix eval --raw --accept-flake-config --no-update-lock-file --no-write-lock-file "$repo_root#dsh.drvPath") ||
+	fail "could not evaluate root .#dsh drvPath"
+[[ "$root_dsh_out" == "$pkg_out" ]] ||
+	fail "HM dsh output ($pkg_out) is not the normal branch build ($root_dsh_out)"
+[[ "$root_dsh_drv" == "$pkg_drv" ]] ||
+	fail "HM dsh derivation ($pkg_drv) is not the normal branch derivation ($root_dsh_drv)"
+echo "hm host e2e: HM dsh matches the normal branch build ($pkg_out)"
+nix build "${nix_cache_opts[@]}" --no-link --accept-flake-config --no-update-lock-file --no-write-lock-file "$repo_root#dsh" ||
+	fail "normal branch dsh build failed"
 dev_out=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --no-write-lock-file --expr "let h = $base; in h.packageDevOutPath") ||
 	fail "could not evaluate dsh dev output for the upstream e2e suite"
 echo "hm host e2e: eval gate passed; activation drv $drv; package $pkg_out; package drv $pkg_drv; dev $dev_out; user-npm $expected_usernpm (pkg $usernpm_out); node $node_out"
@@ -222,7 +251,7 @@ echo "hm host e2e: daemon gate: live daemon reachable ($ping_json)"
 # Persistent GC root: build directly with a REAL Nix --out-link at
 # $artifact_dir/generation (not a cp -P symlink copy, which registers nothing).
 mkdir -p "$artifact_dir"
-nix build --impure --accept-flake-config --no-update-lock-file --no-write-lock-file --out-link "$artifact_dir/generation" --expr "let h = $base; in h.generation" \
+nix build "${nix_cache_opts[@]}" --impure --accept-flake-config --no-update-lock-file --no-write-lock-file --out-link "$artifact_dir/generation" --expr "let h = $base; in h.generation" \
 	-L 2>"$tmp/nix-build.log" ||
 	fail "nix build of activationPackage failed (see $tmp/nix-build.log)"
 generation=$(readlink -f "$artifact_dir/generation") ||
@@ -235,7 +264,7 @@ echo "hm host e2e: generation $generation (GC root: $artifact_dir/generation)"
 # The suite comes from the pinned dsh dev output; the executable under test
 # remains the HM-installed package above.  Realise it explicitly so a broken
 # test/build tree fails before running the suite.
-nix build --impure --accept-flake-config --no-update-lock-file --no-write-lock-file --out-link "$tmp/upstream-dev" --expr "let h = $base; in h.packageDev" \
+nix build "${nix_cache_opts[@]}" --impure --accept-flake-config --no-update-lock-file --no-write-lock-file --out-link "$tmp/upstream-dev" --expr "let h = $base; in h.packageDev" \
 	-L 2>"$tmp/upstream-dev-build.log" ||
 	fail "nix build of dsh dev output failed (see $tmp/upstream-dev-build.log)"
 dev_real=$(readlink -f "$tmp/upstream-dev") || fail "dsh dev out-link is dangling"
@@ -251,7 +280,7 @@ echo "hm host e2e: shared-DB proof: installed dsh resolves to evaluated output $
 # --- project-pinned node (same pkgs the profiles build with) ---------------
 # Realised through the live daemon with a tmp out-link (no ambient runtime
 # is ever used for the user-npm probes below).
-nix build --impure --accept-flake-config --no-update-lock-file --no-write-lock-file --out-link "$tmp/node-pinned" --expr "let h = $base; in h.nodePackage" \
+nix build "${nix_cache_opts[@]}" --impure --accept-flake-config --no-update-lock-file --no-write-lock-file --out-link "$tmp/node-pinned" --expr "let h = $base; in h.nodePackage" \
 	-L 2>"$tmp/nix-build-node.log" ||
 	fail "nix build of project-pinned nodejs failed (see $tmp/nix-build-node.log)"
 node_bin="$tmp/node-pinned/bin/node"
@@ -495,14 +524,18 @@ cmp -s "$expected_file" "$marker_file" ||
 # A shim at the path the upstream suite expects forwards to the HM profile
 # binary, so the installed package is the system under test and upstream test
 # changes are followed automatically.
-upstream_work="$tmp/upstream-dsh-e2e"
-if ! bash "$repo_root/scripts/run-upstream-dsh-e2e.sh" \
-	"$dsh_bin" "$dev_real" "$upstream_work" "$node_bin" >"$tmp/upstream-dsh-e2e.log" 2>&1; then
-	cat "$tmp/upstream-dsh-e2e.log" >&2
-	fail "upstream built-dsh e2e failed (see $tmp/upstream-dsh-e2e.log)"
+if [ "${DSH_HM_E2E_SKIP_UPSTREAM:-0}" = "1" ]; then
+	echo "hm host e2e: upstream e2e skipped (separate shard jobs)"
+else
+	upstream_work="$tmp/upstream-dsh-e2e"
+	if ! bash "$repo_root/scripts/run-upstream-dsh-e2e.sh" \
+		"$dsh_bin" "$dev_real" "$upstream_work" "$node_bin" >"$tmp/upstream-dsh-e2e.log" 2>&1; then
+		cat "$tmp/upstream-dsh-e2e.log" >&2
+		fail "upstream built-dsh e2e failed (see $tmp/upstream-dsh-e2e.log)"
+	fi
+	cat "$tmp/upstream-dsh-e2e.log"
+	cp "$upstream_work/vitest.log" "$artifact_dir/upstream-dsh-e2e.log"
 fi
-cat "$tmp/upstream-dsh-e2e.log"
-cp "$upstream_work/vitest.log" "$artifact_dir/upstream-dsh-e2e.log"
 
 # --- post guards: real user state untouched ---------------------------------
 verify_post_guards "$guard_after" ||

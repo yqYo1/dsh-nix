@@ -111,6 +111,41 @@ if [ "$upstream_count" -ne "$expected_count" ]; then
 	exit 2
 fi
 
+shard=${DSH_E2E_SHARD:-0}
+shard_count=${DSH_E2E_SHARD_COUNT:-1}
+case "$shard" in '' | *[!0-9]*)
+	echo "upstream dsh e2e: invalid DSH_E2E_SHARD: $shard" >&2
+	exit 2
+	;;
+esac
+case "$shard_count" in '' | *[!0-9]*)
+	echo "upstream dsh e2e: invalid DSH_E2E_SHARD_COUNT: $shard_count" >&2
+	exit 2
+	;;
+esac
+if [ "$shard_count" -lt 1 ]; then
+	echo "upstream dsh e2e: DSH_E2E_SHARD_COUNT must be >= 1" >&2
+	exit 2
+fi
+if [ "$shard_count" -gt 1 ]; then
+	if [ "$shard" -lt 1 ] || [ "$shard" -gt "$shard_count" ]; then
+		echo "upstream dsh e2e: DSH_E2E_SHARD must be between 1 and $shard_count" >&2
+		exit 2
+	fi
+	filtered=()
+	for index in "${!targets[@]}"; do
+		if ((index % shard_count == shard - 1)); then
+			filtered+=("${targets[$index]}")
+		fi
+	done
+	targets=("${filtered[@]}")
+	if [ "${#targets[@]}" -eq 0 ]; then
+		echo "upstream dsh e2e: shard ${shard}/${shard_count} has no targets" >&2
+		exit 2
+	fi
+	echo "upstream dsh e2e: shard ${shard}/${shard_count} selected ${#targets[@]} targets"
+fi
+
 mkdir -p "$work/apps/cli/lib" "$work/apps/cli/node_modules/@deepseek-ai" "$work/tmp" "$work/home"
 chmod 700 "$work" "$work/tmp" "$work/home"
 cp -a "$dev_root/apps/cli/package.json" "$work/apps/cli/package.json"
