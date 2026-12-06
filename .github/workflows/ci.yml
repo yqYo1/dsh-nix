@@ -123,7 +123,7 @@ jobs:
           set -euo pipefail
           nix flake check ./tests --no-update-lock-file --no-write-lock-file --accept-flake-config --system "${{ steps.arch.outputs.system }}"
 
-  hm-e2e:
+  hm-host:
     needs: tests-checks
     runs-on: ubuntu-latest
     steps:
@@ -169,11 +169,91 @@ jobs:
         env:
           TMPDIR: ${{ runner.temp }}
           DSH_HM_E2E_ARTIFACT_DIR: ${{ runner.temp }}/dsh-hm-host-e2e
+          DSH_HM_E2E_SKIP_UPSTREAM: "1"
         run: |
           set -euo pipefail
           nix develop ./tests --no-update-lock-file --no-write-lock-file --accept-flake-config -c bash scripts/hm-e2e.sh
           echo "--- hm host e2e evidence (safe listing, no secrets) ---"
           find "${DSH_HM_E2E_ARTIFACT_DIR}" -maxdepth 2 | sort
+
+  hm-e2e-shard:
+    needs: tests-checks
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    env:
+      DSH_E2E_SHARD: ${{ matrix.shard }}
+      DSH_E2E_SHARD_COUNT: "4"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Configure Cachix
+        uses: cachix/cachix-action@3ba601ff5bbb07c7220846facfa2cd81eeee15a1 # v16
+        with:
+          name: yqyo1
+          authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
+          skipPush: true
+
+      - name: Assert Nix >= 2.26 (relative path inputs in tests/flake.nix)
+        run: |
+          set -euo pipefail
+          nix --version
+          ver="$(nix --version | awk '{ print $3 }')"
+          if [ "$(printf '%s\n%s\n' "2.26" "$ver" | sort -V | head -1)" != "2.26" ]; then
+            echo "Nix >= 2.26 required for relative path inputs (got $ver)" >&2
+            exit 1
+          fi
+
+      - name: Resolve runner arch
+        id: arch
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            x86_64)  SYSTEM="x86_64-linux" ;;
+            aarch64) SYSTEM="aarch64-linux" ;;
+            *) echo "unsupported runner arch: $(uname -m)" >&2; exit 1 ;;
+          esac
+          echo "system=${SYSTEM}" >> "$GITHUB_OUTPUT"
+
+      - name: Run upstream built-dsh e2e shard
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          work="$TMPDIR/upstream-dsh-e2e"
+          nix develop ./tests --no-update-lock-file --no-write-lock-file --accept-flake-config -c \
+            env TMPDIR="$TMPDIR" bash scripts/run-upstream-ci.sh "${{ steps.arch.outputs.system }}" "$work"
+
+  # Keep the required check name stable while the real HM work runs in the
+  # hm-host and hm-e2e-shard jobs above.
+  hm-e2e:
+    needs: [tests-checks, hm-host, hm-e2e-shard]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every HM E2E job
+        if: needs.tests-checks.result != 'success' || needs.hm-host.result != 'success' || needs.hm-e2e-shard.result != 'success'
+        run: |
+          echo "tests-checks=${NEEDS_TESTS}" >&2
+          echo "hm-host=${NEEDS_HOST}" >&2
+          echo "hm-e2e-shard=${NEEDS_SHARDS}" >&2
+          exit 1
+        env:
+          NEEDS_TESTS: ${{ needs.tests-checks.result }}
+          NEEDS_HOST: ${{ needs.hm-host.result }}
+          NEEDS_SHARDS: ${{ needs.hm-e2e-shard.result }}
+      - name: Confirm HM E2E jobs
+        run: echo "all HM E2E jobs passed"
 
   aarch64-runtime:
     runs-on: ubuntu-24.04-arm
