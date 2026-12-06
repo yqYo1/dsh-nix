@@ -495,14 +495,18 @@ cmp -s "$expected_file" "$marker_file" ||
 # A shim at the path the upstream suite expects forwards to the HM profile
 # binary, so the installed package is the system under test and upstream test
 # changes are followed automatically.
-upstream_work="$tmp/upstream-dsh-e2e"
-if ! bash "$repo_root/scripts/run-upstream-dsh-e2e.sh" \
-	"$dsh_bin" "$dev_real" "$upstream_work" "$node_bin" >"$tmp/upstream-dsh-e2e.log" 2>&1; then
-	cat "$tmp/upstream-dsh-e2e.log" >&2
-	fail "upstream built-dsh e2e failed (see $tmp/upstream-dsh-e2e.log)"
+if [ "${DSH_HM_E2E_SKIP_UPSTREAM:-0}" = "1" ]; then
+	echo "hm host e2e: upstream e2e skipped (separate shard jobs)"
+else
+	upstream_work="$tmp/upstream-dsh-e2e"
+	if ! bash "$repo_root/scripts/run-upstream-dsh-e2e.sh" \
+		"$dsh_bin" "$dev_real" "$upstream_work" "$node_bin" >"$tmp/upstream-dsh-e2e.log" 2>&1; then
+		cat "$tmp/upstream-dsh-e2e.log" >&2
+		fail "upstream built-dsh e2e failed (see $tmp/upstream-dsh-e2e.log)"
+	fi
+	cat "$tmp/upstream-dsh-e2e.log"
+	cp "$upstream_work/vitest.log" "$artifact_dir/upstream-dsh-e2e.log"
 fi
-cat "$tmp/upstream-dsh-e2e.log"
-cp "$upstream_work/vitest.log" "$artifact_dir/upstream-dsh-e2e.log"
 
 # --- post guards: real user state untouched ---------------------------------
 verify_post_guards "$guard_after" ||
