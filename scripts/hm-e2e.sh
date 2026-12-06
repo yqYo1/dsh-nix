@@ -212,6 +212,23 @@ pkg_out=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --
 	fail "could not evaluate packaged dsh outPath"
 pkg_drv=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --no-write-lock-file --expr "let h = $base; in h.packageDrvPath") ||
 	fail "could not evaluate packaged dsh drvPath"
+# The HM fixture must not invent a private dsh shape.  The binary it installs
+# has to be the same output a normal branch build of the root flake produces:
+# `nix build .#dsh`.  Compare both the output and derivation paths, then
+# realise that normal package.  A cache hit is still the exact branch output;
+# a cache miss builds it from this checkout.  If the shapes ever diverge this
+# gate fails instead of running e2e against a different binary.
+root_dsh_out=$(nix eval --raw --accept-flake-config --no-update-lock-file --no-write-lock-file "$repo_root#dsh.outPath") ||
+	fail "could not evaluate root .#dsh outPath"
+root_dsh_drv=$(nix eval --raw --accept-flake-config --no-update-lock-file --no-write-lock-file "$repo_root#dsh.drvPath") ||
+	fail "could not evaluate root .#dsh drvPath"
+[[ "$root_dsh_out" == "$pkg_out" ]] ||
+	fail "HM dsh output ($pkg_out) is not the normal branch build ($root_dsh_out)"
+[[ "$root_dsh_drv" == "$pkg_drv" ]] ||
+	fail "HM dsh derivation ($pkg_drv) is not the normal branch derivation ($root_dsh_drv)"
+echo "hm host e2e: HM dsh matches the normal branch build ($pkg_out)"
+nix build "${nix_cache_opts[@]}" --no-link --accept-flake-config --no-update-lock-file --no-write-lock-file "$repo_root#dsh" ||
+	fail "normal branch dsh build failed"
 dev_out=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --no-write-lock-file --expr "let h = $base; in h.packageDevOutPath") ||
 	fail "could not evaluate dsh dev output for the upstream e2e suite"
 echo "hm host e2e: eval gate passed; activation drv $drv; package $pkg_out; package drv $pkg_drv; dev $dev_out; user-npm $expected_usernpm (pkg $usernpm_out); node $node_out"
