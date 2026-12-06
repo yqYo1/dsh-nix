@@ -14,6 +14,18 @@ outer_home=${HOME:?hm host e2e: HOME must be set}
 outer_user=${USER:?hm host e2e: USER must be set}
 artifact_dir=${DSH_HM_E2E_ARTIFACT_DIR:-$scratch/dsh-hm-host-e2e-latest}
 
+# The script isolates HOME below, so the Cachix substituter configured in the
+# outer HOME is not visible to these real Nix builds.  A raw `nix build
+# --expr` also does not apply the flake's nixConfig via --accept-flake-config.
+# Pass the public cache settings explicitly; no credentials are needed for
+# substitution, and no token is ever placed in this file or in the test HOME.
+cachix_substituter=${DSH_CACHIX_SUBSTITUTER:-https://yqyo1.cachix.org}
+cachix_public_key=${DSH_CACHIX_PUBLIC_KEY:-yqyo1.cachix.org-1:8v2GAv9lm0AURGOHo92N4+lgAhVE0+v8ou3DFT7hDEg=}
+nix_cache_opts=(
+	--option extra-substituters "$cachix_substituter"
+	--option extra-trusted-public-keys "$cachix_public_key"
+)
+
 # Live-daemon socket: exact unix URI every real Nix CLI is routed to.
 nix_daemon_uri="unix:///nix/var/nix/daemon-socket/socket"
 
@@ -222,7 +234,7 @@ echo "hm host e2e: daemon gate: live daemon reachable ($ping_json)"
 # Persistent GC root: build directly with a REAL Nix --out-link at
 # $artifact_dir/generation (not a cp -P symlink copy, which registers nothing).
 mkdir -p "$artifact_dir"
-nix build --impure --accept-flake-config --no-update-lock-file --no-write-lock-file --out-link "$artifact_dir/generation" --expr "let h = $base; in h.generation" \
+nix build "${nix_cache_opts[@]}" --impure --accept-flake-config --no-update-lock-file --no-write-lock-file --out-link "$artifact_dir/generation" --expr "let h = $base; in h.generation" \
 	-L 2>"$tmp/nix-build.log" ||
 	fail "nix build of activationPackage failed (see $tmp/nix-build.log)"
 generation=$(readlink -f "$artifact_dir/generation") ||
@@ -235,7 +247,7 @@ echo "hm host e2e: generation $generation (GC root: $artifact_dir/generation)"
 # The suite comes from the pinned dsh dev output; the executable under test
 # remains the HM-installed package above.  Realise it explicitly so a broken
 # test/build tree fails before running the suite.
-nix build --impure --accept-flake-config --no-update-lock-file --no-write-lock-file --out-link "$tmp/upstream-dev" --expr "let h = $base; in h.packageDev" \
+nix build "${nix_cache_opts[@]}" --impure --accept-flake-config --no-update-lock-file --no-write-lock-file --out-link "$tmp/upstream-dev" --expr "let h = $base; in h.packageDev" \
 	-L 2>"$tmp/upstream-dev-build.log" ||
 	fail "nix build of dsh dev output failed (see $tmp/upstream-dev-build.log)"
 dev_real=$(readlink -f "$tmp/upstream-dev") || fail "dsh dev out-link is dangling"
@@ -251,7 +263,7 @@ echo "hm host e2e: shared-DB proof: installed dsh resolves to evaluated output $
 # --- project-pinned node (same pkgs the profiles build with) ---------------
 # Realised through the live daemon with a tmp out-link (no ambient runtime
 # is ever used for the user-npm probes below).
-nix build --impure --accept-flake-config --no-update-lock-file --no-write-lock-file --out-link "$tmp/node-pinned" --expr "let h = $base; in h.nodePackage" \
+nix build "${nix_cache_opts[@]}" --impure --accept-flake-config --no-update-lock-file --no-write-lock-file --out-link "$tmp/node-pinned" --expr "let h = $base; in h.nodePackage" \
 	-L 2>"$tmp/nix-build-node.log" ||
 	fail "nix build of project-pinned nodejs failed (see $tmp/nix-build-node.log)"
 node_bin="$tmp/node-pinned/bin/node"
