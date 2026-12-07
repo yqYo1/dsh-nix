@@ -7,6 +7,7 @@ pkgs.runCommand "dsh-nix-check-profile"
     ];
   }
   ''
+    set -euo pipefail
     mkdir -p "$out/bin"
     cp ${./check-profile.ts} "$TMPDIR/check-profile.ts"
     (cd "$TMPDIR" && tsc --ignoreConfig --target ES2022 --module ESNext \

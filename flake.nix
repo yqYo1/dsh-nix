@@ -57,6 +57,16 @@
       # `official-bundles` check fails on drift with the pinned source.
       inherit (officialBundles) inBoxNames;
 
+      # The Claude provider package is architecture-specific.  Keep the
+      # virtual-store lookup in one place so the overlay and packages outputs
+      # cannot drift to different providers.
+      claudeProviderPath =
+        pkgs:
+        if pkgs.stdenv.hostPlatform.isAarch64 then
+          "node_modules/.pnpm/node_modules/@anthropic-ai/claude-agent-sdk-linux-arm64"
+        else
+          "node_modules/.pnpm/node_modules/@anthropic-ai/claude-agent-sdk-linux-x64";
+
       # Shipped profile templates (dsh `PROFILE_TEMPLATES`).  The module
       # installs one profile per name by default; the bundles come from the
       # dsh installation at build time, never from user configuration.
@@ -108,7 +118,7 @@
             # pnpm's virtual-store layout is an implementation detail of the
             # pinned dsh workspace; this is the platform provider package.
             extraProviderPaths = [
-              "node_modules/.pnpm/node_modules/@anthropic-ai/claude-agent-sdk-linux-x64"
+              (claudeProviderPath final)
             ];
           };
         };
@@ -159,7 +169,7 @@
             name = "@deepseek-ai/dsh-subagent-claude-code";
             packagePath = "packages/subagent/subagent-claude-code";
             extraProviderPaths = [
-              "node_modules/.pnpm/node_modules/@anthropic-ai/claude-agent-sdk-linux-x64"
+              (claudeProviderPath pkgs)
             ];
           };
           patched-addon = patchedAddon;

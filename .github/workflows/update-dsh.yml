@@ -119,11 +119,21 @@ jobs:
           fi
           # A retry may already have the updater branch on the remote (even
           # without a PR).  Reuse only that updater branch; never touch main.
+          # The updater has already modified the worktree, so preserve those
+          # changes across the checkout instead of failing on a dirty tree.
+          stashed=0
+          if [ -n "$(git status --porcelain)" ]; then
+            git stash push -u -m "dsh updater changes"
+            stashed=1
+          fi
           if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
             git fetch origin "$BRANCH"
             git checkout -B "$BRANCH" "origin/$BRANCH"
           else
             git checkout -b "$BRANCH"
+          fi
+          if [ "$stashed" = 1 ]; then
+            git stash pop
           fi
           git add flake.nix flake.lock tests/flake.lock pkgs/dsh.nix lib/official-bundles.json README.md
           if git diff --cached --quiet; then

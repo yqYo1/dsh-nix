@@ -41,6 +41,10 @@ test -d "$dev_root/apps/cli/node_modules" || {
 	echo "upstream dsh e2e: dev output has no CLI node_modules: $dev_root" >&2
 	exit 2
 }
+test -d "$dev_root/node_modules" || {
+	echo "upstream dsh e2e: dev output has no root node_modules: $dev_root" >&2
+	exit 2
+}
 test -x "$node_bin" || {
 	echo "upstream dsh e2e: node binary is not executable: $node_bin" >&2
 	exit 2
@@ -126,6 +130,12 @@ esac
 if [ "$shard_count" -lt 1 ]; then
 	echo "upstream dsh e2e: DSH_E2E_SHARD_COUNT must be >= 1" >&2
 	exit 2
+fi
+if [ "$shard_count" -eq 1 ]; then
+	if [ "$shard" != 0 ] && [ "$shard" != 1 ]; then
+		echo "upstream dsh e2e: DSH_E2E_SHARD must be 0 or 1 when DSH_E2E_SHARD_COUNT=1" >&2
+		exit 2
+	fi
 fi
 if [ "$shard_count" -gt 1 ]; then
 	if [ "$shard" -lt 1 ] || [ "$shard" -gt "$shard_count" ]; then

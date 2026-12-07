@@ -205,19 +205,24 @@ echo "lock verified: ${LOCKED_REV:0:12}"
 # tests/flake.nix is owned by the test-flake author and is never touched here.
 # Parse porcelain v1 with NUL separators so spaces and non-ASCII paths are
 # preserved; never rely on `awk '{print $2}'`.
-STRAY=""
-while IFS= read -r -d "" entry; do
-	path=${entry:3}
-	case "$path" in
-	flake.nix | flake.lock | tests/flake.lock | pkgs/dsh.nix | lib/official-bundles.json | README.md) ;;
-	*) STRAY="${STRAY}${path}"$'\n' ;;
-	esac
-done < <(git status --porcelain=v1 -z)
-if [ -n "$STRAY" ]; then
-	echo "update-dsh.sh: refusing to proceed with stray modifications:" >&2
-	printf '%s' "$STRAY" >&2
-	exit 1
-fi
+check_owner_paths() {
+	STRAY=""
+	while IFS= read -r -d "" entry; do
+		path=${entry:3}
+		case "$path" in
+		flake.nix | flake.lock | tests/flake.lock | pkgs/dsh.nix | lib/official-bundles.json | README.md) ;;
+		*) STRAY="${STRAY}${path}"$'\n' ;;
+		esac
+	done < <(git status --porcelain=v1 -z)
+	if [ -n "$STRAY" ]; then
+		echo "update-dsh.sh: refusing to proceed with stray modifications:" >&2
+		printf '%s' "$STRAY" >&2
+		exit 1
+	fi
+}
+
+# Fail fast before the expensive build.
+check_owner_paths
 
 case "$(uname -m)" in
 x86_64) SYSTEM="x86_64-linux" ;;
@@ -272,6 +277,10 @@ echo "official bundle catalog regenerated"
 # Keep generated JSON in the repository formatter's canonical shape so the
 # same treefmt check that gates a normal PR also gates the updater.
 nix fmt >/dev/null
+
+# The owner-file invariant must be checked again after formatting and
+# code-generation, not only before the build.
+check_owner_paths
 
 nix flake check --no-update-lock-file --no-write-lock-file --system "$SYSTEM"
 nix flake check ./tests --no-update-lock-file --no-write-lock-file --system "$SYSTEM"

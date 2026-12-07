@@ -7,11 +7,11 @@ root and tests subflakes, verifies the locked commit and evaluated package
 version, then runs the package build, root/tests flake checks and host Home
 Manager E2E.
 
-The script never edits package-owner files (`pkgs/dsh.nix`, `modules/`, `lib/`
-or profiles) or `tests/flake.nix`. If the version or pnpm store hash is stale,
-it fails closed with a pointer for the package owner. Only `flake.nix`,
-`flake.lock` and `tests/flake.lock` may be modified; any other change aborts
-the run. Build evidence stays outside the repository.
+The updater owns and may modify exactly these paths: `flake.nix`,
+`flake.lock`, `tests/flake.lock`, `pkgs/dsh.nix`,
+`lib/official-bundles.json`, and `README.md`. `modules/`, `lib/` other than the
+generated catalog, profiles, and `tests/flake.nix` are never edited. Any other
+tracked change aborts the run. Build evidence stays outside the repository.
 
 Usage:
 
@@ -23,9 +23,9 @@ It emits `tag`, `sha`, `version` and `changed` KEY=VALUE lines to
 `GITHUB_OUTPUT` when that file exists. Exit 0 means updated/already current;
 non-zero means a gate failed.
 
-Commits created by automation from this result are unsigned. Automation must
-stop before push/PR if signed commits are required; never invent keys or
-bypass protection.
+Commits created by automation from this result are signed with the repository's
+CI SSH key (`DSH_TAG_SIGNING_KEY`). Automation must fail closed if the key is
+not configured; never invent keys or bypass protection.
 
 ## check-profile
 

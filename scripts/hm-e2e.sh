@@ -184,7 +184,7 @@ fi
 # verification. Address the whole Git repository with dir=tests, so the
 # path:../. parent stays inside the source root (not a tests-only source tree).
 system=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --no-write-lock-file --expr 'builtins.currentSystem')
-base="let fl = builtins.getFlake \"git+file://$repo_root?dir=tests\"; in import ./tests/hm-host.nix { pkgsPath = fl.inputs.nixpkgs.outPath; hmPath = fl.inputs.home-manager.outPath; dshSrc = fl.inputs.dsh-nix.inputs.dsh; system = \"$system\"; username = \"$outer_user\"; homeDirectory = \"$HOME\"; }"
+base="let fl = builtins.getFlake \"git+file://$repo_root?dir=tests\"; in import ./tests/hm-host.nix { pkgsPath = fl.inputs.nixpkgs.outPath; hmPath = fl.inputs.home-manager.outPath; dshSrc = fl.inputs.dsh-nix.inputs.dsh; system = \"$system\"; username = \"$outer_user\"; homeDirectory = \"$HOME\"; officialBundles = fl.inputs.dsh-nix.officialBundles; }"
 hm_rev=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --no-write-lock-file --expr "let h = (builtins.getFlake \"git+file://$repo_root?dir=tests\").inputs.home-manager; in h.rev or h.sourceInfo.rev or (throw \"home-manager rev unavailable\")") ||
 	fail "could not resolve pinned home-manager rev from the tests flake"
 nixpkgs_rev=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --no-write-lock-file --expr "let n = (builtins.getFlake \"git+file://$repo_root?dir=tests\").inputs.nixpkgs; in n.rev or n.sourceInfo.rev or (throw \"nixpkgs rev unavailable\")") ||

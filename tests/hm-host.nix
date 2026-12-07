@@ -5,6 +5,7 @@
   system,
   username,
   homeDirectory,
+  officialBundles ? null,
 }:
 
 let
@@ -17,11 +18,18 @@ let
     src = dshSrc;
     inherit patchedAddon;
   };
-  inBoxNames = [
-    "@deepseek-ai/dsh-base"
-    "@deepseek-ai/dsh-web-app"
-    "@deepseek-ai/dsh-headless"
-  ];
+  inBoxNames =
+    if officialBundles == null then
+      [
+        "@deepseek-ai/dsh-base"
+        "@deepseek-ai/dsh-web-app"
+        "@deepseek-ai/dsh-headless"
+      ]
+    else
+      lib.unique (
+        builtins.concatLists (builtins.attrValues officialBundles.profileTemplates)
+        ++ officialBundles.optional
+      );
   dshModule = import ../modules/home-manager/dsh.nix {
     inherit
       profilesLib

@@ -148,7 +148,8 @@ def main() -> None:
     for extra in args.extra:
         add_extra(args.out, workspace, extra)
 
-    # The bundle must not retain a pnpm-deployed workspace copy.
+    # The bundle must not retain a pnpm-deployed workspace copy or a link
+    # back into the build workspace.
     for directory, dirnames, filenames in os.walk(args.out):
         for name in dirnames + filenames:
             candidate = os.path.join(directory, name)
@@ -156,6 +157,10 @@ def main() -> None:
                 os.path.islink(candidate) and is_deployed_workspace_entry(os.path.realpath(candidate))
             ):
                 die(f"remaining deployed workspace reference: {candidate}")
+            if os.path.islink(candidate):
+                target = os.path.realpath(candidate)
+                if target == workspace or target.startswith(workspace + os.sep):
+                    die(f"bundle link points into the build workspace: {candidate} -> {target}")
     print(f"dsh bundle: prepared {package_name(args.out) or args.package}")
 
 
