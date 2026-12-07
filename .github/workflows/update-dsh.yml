@@ -119,28 +119,29 @@ jobs:
           fi
           # A retry may already have the updater branch on the remote (even
           # without a PR).  Reuse only that updater branch; never touch main.
-          # The updater has already modified the worktree, so preserve those
-          # changes across the checkout instead of failing on a dirty tree.
-          stashed=0
-          if [ -n "$(git status --porcelain)" ]; then
-            git stash push -u -m "dsh updater changes"
-            stashed=1
-          fi
-          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
-            git fetch origin "$BRANCH"
-            git checkout -B "$BRANCH" "origin/$BRANCH"
-          else
-            git checkout -b "$BRANCH"
-          fi
-          if [ "$stashed" = 1 ]; then
-            git stash pop
-          fi
+          # Start from a temporary branch so the updater's dirty files are
+          # committed before any checkout, then rebase that signed commit onto
+          # the existing remote branch.  This avoids stashing changes across a
+          # branch switch; a rebase conflict is a hard failure.
+          TMP_BRANCH="automation/tmp-bump-${TAG}-${SHA:0:12}-${GITHUB_RUN_ID:-$$}"
+          git config commit.gpgsign true
+          git checkout -b "$TMP_BRANCH"
           git add flake.nix flake.lock tests/flake.lock pkgs/dsh.nix lib/official-bundles.json README.md
           if git diff --cached --quiet; then
             echo "no updater changes to commit" >&2
             exit 1
           fi
           git commit -S -m "chore(dsh): retarget input to ${TAG} (${SHA:0:12}, version ${VER})"
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
+            git fetch origin "$BRANCH"
+            if ! git rebase "origin/$BRANCH"; then
+              echo "updater changes conflict with ${BRANCH}; refusing to rewrite history" >&2
+              git rebase --abort || true
+              exit 1
+            fi
+          else
+            git branch -m "$BRANCH"
+          fi
           # Explicit refspec: only the updater branch moves. No --force.
           git push origin "HEAD:refs/heads/${BRANCH}"
           existing=$(gh pr list --head "$BRANCH" --json number --jq '.[0].number // empty')
