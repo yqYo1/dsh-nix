@@ -79,3 +79,14 @@ In CI, `hm-host` runs this script with `DSH_HM_E2E_SKIP_UPSTREAM=1`; the four
 `.#packages.<system>.dsh` executable and the dev test tree. The production
 package is the e2e subject in CI; HM activation is covered separately by
 `hm-host`. The shard jobs do not rebuild the HM generation.
+
+## Evidence contracts
+
+- `scripts/check-negative.sh` matches stable diagnostic signatures
+  (`duplicate bundle`, `packageNames must be unique`, and missing-package
+  messages). Treat an intentional diagnostic wording change as a contract
+  update and adjust the expected signatures in the same change.
+- The HM and shard upload steps retain only text and log files
+  (`*.txt`, `*.log`, and `vitest.log`). The full generation/profile tree is
+  intentionally not uploaded because pnpm symlink loops make artifact
+  traversal fail; use the local artifact directory for a full tree.
