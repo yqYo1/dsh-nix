@@ -112,18 +112,24 @@ jobs:
           TAG="${BUMP_TAG}"
           SHA="${BUMP_SHA}"
           VER="${BUMP_VER}"
+          if [[ ! "$TAG" =~ ^dsh-v[0-9A-Za-z._-]+$ ]]; then
+            echo "invalid dsh tag for automation branch: ${TAG}" >&2
+            exit 1
+          fi
           BRANCH="automation/bump-${TAG}"
-          if [ "$BRANCH" = "main" ]; then
-            echo "refusing to push to main" >&2
+          if [ "$BRANCH" = "main" ] || ! git check-ref-format --branch "$BRANCH" >/dev/null; then
+            echo "refusing invalid automation branch: ${BRANCH}" >&2
             exit 1
           fi
           # A retry may already have the updater branch on the remote (even
           # without a PR).  Reuse only that updater branch; never touch main.
           # Start from a temporary branch so the updater's dirty files are
-          # committed before any checkout, then rebase that signed commit onto
-          # the existing remote branch.  This avoids stashing changes across a
-          # branch switch; a rebase conflict is a hard failure.
+          # committed before any checkout, then transplant only that new commit
+          # onto the existing remote branch.  Replaying all commits after the
+          # old main base would absorb unrelated main history and produce
+          # spurious conflicts.
           TMP_BRANCH="automation/tmp-bump-${TAG}-${SHA:0:12}-${GITHUB_RUN_ID:-$$}"
+          BASE=$(git rev-parse HEAD)
           git config commit.gpgsign true
           git checkout -b "$TMP_BRANCH"
           git add flake.nix flake.lock tests/flake.lock pkgs/dsh.nix lib/official-bundles.json README.md
@@ -133,8 +139,8 @@ jobs:
           fi
           git commit -S -m "chore(dsh): retarget input to ${TAG} (${SHA:0:12}, version ${VER})"
           if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
-            git fetch origin "$BRANCH"
-            if ! git rebase "origin/$BRANCH"; then
+            git fetch origin "refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
+            if ! git rebase --gpg-sign --onto "origin/$BRANCH" "$BASE"; then
               echo "updater changes conflict with ${BRANCH}; refusing to rewrite history" >&2
               git rebase --abort || true
               exit 1
