@@ -187,21 +187,17 @@ let
     pname = "dsh-runtime-src";
     inherit version;
     src = dshBuild;
+    # This is an intermediate workspace view.  Package-local production links
+    # are resolved by the production install in the dsh derivation below, so
+    # they may be temporarily dangling here.  The final derivation performs
+    # the fail-closed dangling-link check after installation.
+    dontCheckForBrokenSymlinks = true;
     nativeBuildInputs = [ python3 ];
 
     installPhase = ''
       runHook preInstall
       python3 ${../lib/copy-runtime-workspace.py} --source "$src" --out "$out"
       chmod -R u+w "$out"
-      # Peer/type links outside the production dependency closure are not
-      # runtime inputs.  Log the removed set before pruning it so a future
-      # layout regression is visible in the build log; Nix then checks the
-      # resulting output with its normal dangling-link validation.
-      if find "$out" -xtype l -print -quit | grep -q .; then
-        echo "dsh runtime source: pruning dangling peer/test links:" >&2
-        find "$out" -xtype l -print >&2
-      fi
-      find "$out" -xtype l -delete
       runHook postInstall
     '';
   };
@@ -222,6 +218,7 @@ stdenv.mkDerivation {
     pnpmConfigHook
     makeBinaryWrapper
     jq
+    python3
   ];
   inherit pnpmDeps;
   env.CI = "true";
@@ -269,13 +266,10 @@ stdenv.mkDerivation {
          -o -name 'jsdom' -o -name '@testing-library' -o -name 'fast-check' \) \
       -prune -exec rm -rf {} + || true
     # pnpm leaves peer/type links to packages outside the production closure.
-    # Log the removed set before pruning; it is diagnostic evidence, not a
-    # silent replacement for a missing required dependency.
-    if find "$out" -xtype l -print -quit | grep -q .; then
-      echo "dsh runtime: pruning dangling peer/test links:" >&2
-      find "$out" -xtype l -print >&2
-    fi
-    find "$out" -xtype l -delete
+    # Remove only dangling links that are not declared production dependencies;
+    # a missing declared dependency fails closed.  Nix then validates the
+    # resulting output with its normal dangling-link check.
+    python3 ${../lib/prune-dangling-links.py} --root "$out"
 
     # `dsh-web` imports `zod` from its typert host/client entries without
     # declaring it as a direct dependency.  pnpm's isolated layout keeps it
