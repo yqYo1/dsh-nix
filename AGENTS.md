@@ -96,6 +96,9 @@ changes. Record confirmed design choices in `design-decisions.md`. Keep these
 notes active-only: update the baseline when it changes, include impact, evidence,
 and next action for problems, and remove an entry when resolved. Do not append
 incident history. For the current problem list, also check GitHub issues.
+Before planning test, CI, or release work, read `TESTING.md` and, when present,
+`problems.md` and `operations.md`. If `.agent-notes/` is absent, use the tracked
+documentation and GitHub issues; do not block on the missing local notes.
 
 These notes are a local convenience, not a required dependency for a fresh
 clone or an external agent. If `.agent-notes/` is absent, use `TESTING.md`,
