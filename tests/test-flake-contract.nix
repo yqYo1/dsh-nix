@@ -47,6 +47,7 @@ let
     "runtime-clean"
     "runtime-core-clean"
     "runtime-no-compat-preload"
+    "updater-branch-retry"
   ];
 
   fail = msg: throw "test-flake-contract: ${msg}";
