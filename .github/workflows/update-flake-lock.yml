@@ -1,9 +1,9 @@
 # Update flake.lock inputs except the dsh RC pin, then merge after CI passes.
 #
 # Unlike update-dsh.yml, this job may merge automatically. It approves the
-# pull_request CI and build runs on the generated branch, waits for both, and
-# merges only after their required checks pass. The dsh input is intentionally
-# excluded; use update-dsh.yml for that.
+# pull_request runs for the generated head, waits for the ruleset's required
+# checks via `gh pr checks --required`, and merges only after they pass. The
+# dsh input is intentionally excluded; use update-dsh.yml for that.
 name: update-flake-lock
 
 on:
@@ -23,6 +23,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -134,12 +135,25 @@ jobs:
 
             checks=$(gh pr checks "$pr" --repo "$GITHUB_REPOSITORY" --required --json name,state 2>/dev/null || true)
             if [ -n "$checks" ] && printf '%s' "$checks" | jq -e \
-              'length > 0 and all(.[]; .state == "SUCCESS")' >/dev/null; then
+              'length > 0 and all(.[]; .state == "SUCCESS" or .state == "SKIPPED" or .state == "NEUTRAL")' >/dev/null; then
+              merge_state=$(gh pr view "$pr" --repo "$GITHUB_REPOSITORY" --json mergeStateStatus --jq .mergeStateStatus)
+              case "$merge_state" in
+                BEHIND)
+                  echo "PR #${pr} is behind main; updating the automation branch"
+                  gh pr update-branch "$pr" --repo "$GITHUB_REPOSITORY"
+                  sleep 10
+                  continue
+                  ;;
+                DIRTY)
+                  echo "PR #${pr} has a merge conflict; leaving it open" >&2
+                  exit 1
+                  ;;
+              esac
               state="success"
               break
             fi
             if [ -n "$checks" ] && printf '%s' "$checks" | jq -e \
-              'any(.[]; .state == "FAILURE" or .state == "CANCELLED" or .state == "ERROR")' >/dev/null; then
+              'any(.[]; .state == "FAILURE" or .state == "CANCELLED" or .state == "ERROR" or .state == "ACTION_REQUIRED")' >/dev/null; then
               echo "required checks failed; leaving PR #${pr} open" >&2
               exit 1
             fi
@@ -174,15 +188,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          before=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml \
+            --branch main --event workflow_dispatch --limit 1 \
+            --json databaseId --jq '.[0].databaseId // 0')
           gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main
-          main_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)
           state=""
           for _ in $(seq 1 240); do
-            runs=$(gh run list --repo "$GITHUB_REPOSITORY" \
+            runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml \
               --branch main --event workflow_dispatch --limit 20 \
               --json databaseId,headSha,status,conclusion)
-            selected=$(printf '%s' "$runs" | jq -c --arg sha "$main_sha" \
-              '[.[] | select(.headSha == $sha)] | sort_by(.databaseId) | last // null')
+            selected=$(printf '%s' "$runs" | jq -c --argjson before "$before" \
+              '[.[] | select(.databaseId > $before)] | sort_by(.databaseId) | last // null')
             if [ "$selected" = "null" ]; then
               sleep 5
               continue
