@@ -998,6 +998,17 @@ in
         test ! -e "$dsh/patches"
         test ! -e "$dsh/packages/test-support"
         test ! -e "$dsh/node_modules/typescript"
+        test ! -e "$dsh/native/system/packages/darwin-arm64"
+        test ! -e "$dsh/native/system/packages/darwin-x64"
+        if find "$dsh" -xtype l -print -quit | grep -q .; then
+          echo "runtime-core-clean: dangling symlink remains in core dsh.out" >&2
+          exit 1
+        fi
+        zod_count=$(find "$dsh/node_modules/.pnpm" -maxdepth 1 -type d -name 'zod@*' | wc -l)
+        if [ "$zod_count" -ne 1 ]; then
+          echo "runtime-core-clean: expected one zod version, found $zod_count" >&2
+          exit 1
+        fi
         for name in 'codex' 'claude-agent-sdk' 'dsh-subagent-codex' 'dsh-subagent-claude-code'; do
           if find "$dsh" -path '*/node_modules' -prune -o -name "$name" -print -quit | grep -q .; then
             echo "runtime-core-clean: unexpected $name in core dsh.out" >&2

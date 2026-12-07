@@ -189,6 +189,10 @@ let
       runHook preInstall
       python3 ${../lib/copy-runtime-workspace.py} --source "$src" --out "$out"
       chmod -R u+w "$out"
+      # Peer/type links outside the production dependency closure are not
+      # runtime inputs.  Remove broken links before Nix's output check so the
+      # runtime view is self-contained.
+      find "$out" -xtype l -delete || true
       runHook postInstall
     '';
   };
@@ -201,10 +205,6 @@ stdenv.mkDerivation {
     "out"
     "profileMeta"
   ];
-  # The production workspace still carries pnpm peer/type links that are not
-  # runtime dependencies; remove the dangling ones instead of shipping an
-  # unnecessary full development tree.
-  dontCheckForBrokenSymlinks = true;
 
   # Runtime build inputs only: no TypeScript, node-gyp, python3 or test tools.
   nativeBuildInputs = [
@@ -259,6 +259,10 @@ stdenv.mkDerivation {
       \( -name 'vitest' -o -name '@vitest' -o -name 'playwright' \
          -o -name 'jsdom' -o -name '@testing-library' -o -name 'fast-check' \) \
       -prune -exec rm -rf {} + || true
+    # pnpm leaves peer/type links to packages outside the production closure.
+    # They are not runtime inputs and must not make the output fail Nix's
+    # dangling-link check; remove them before the runtime index is generated.
+    find "$out" -xtype l -delete || true
 
     # `dsh-web` imports `zod` from its typert host/client entries without
     # declaring it as a direct dependency.  pnpm's isolated layout keeps it
