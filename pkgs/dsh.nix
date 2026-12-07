@@ -163,6 +163,11 @@ let
               echo "dshBuild patched addon: node-addon-require-builtin-''${addon_abi} not found" >&2
               exit 1
             fi
+            if [ ! -e "$addon_pkg/prebuilt/''${addon_abi}-napi-v9.node" ]; then
+              echo "dshBuild patched addon: expected prebuilt/''${addon_abi}-napi-v9.node is missing" >&2
+              find "$addon_pkg/prebuilt" -maxdepth 1 -type f -print >&2 || true
+              exit 1
+            fi
             install -Dm444 "${patchedAddon}/lib/require_builtin.node" \
               "$addon_pkg/prebuilt/''${addon_abi}-napi-v9.node"
           ''
@@ -182,7 +187,6 @@ let
     pname = "dsh-runtime-src";
     inherit version;
     src = dshBuild;
-    dontCheckForBrokenSymlinks = true;
     nativeBuildInputs = [ python3 ];
 
     installPhase = ''
@@ -190,9 +194,14 @@ let
       python3 ${../lib/copy-runtime-workspace.py} --source "$src" --out "$out"
       chmod -R u+w "$out"
       # Peer/type links outside the production dependency closure are not
-      # runtime inputs.  Remove broken links before Nix's output check so the
-      # runtime view is self-contained.
-      find "$out" -xtype l -delete || true
+      # runtime inputs.  Log the removed set before pruning it so a future
+      # layout regression is visible in the build log; Nix then checks the
+      # resulting output with its normal dangling-link validation.
+      if find "$out" -xtype l -print -quit | grep -q .; then
+        echo "dsh runtime source: pruning dangling peer/test links:" >&2
+        find "$out" -xtype l -print >&2
+      fi
+      find "$out" -xtype l -delete
       runHook postInstall
     '';
   };
@@ -260,9 +269,13 @@ stdenv.mkDerivation {
          -o -name 'jsdom' -o -name '@testing-library' -o -name 'fast-check' \) \
       -prune -exec rm -rf {} + || true
     # pnpm leaves peer/type links to packages outside the production closure.
-    # They are not runtime inputs and must not make the output fail Nix's
-    # dangling-link check; remove them before the runtime index is generated.
-    find "$out" -xtype l -delete || true
+    # Log the removed set before pruning; it is diagnostic evidence, not a
+    # silent replacement for a missing required dependency.
+    if find "$out" -xtype l -print -quit | grep -q .; then
+      echo "dsh runtime: pruning dangling peer/test links:" >&2
+      find "$out" -xtype l -print >&2
+    fi
+    find "$out" -xtype l -delete
 
     # `dsh-web` imports `zod` from its typert host/client entries without
     # declaring it as a direct dependency.  pnpm's isolated layout keeps it
@@ -288,6 +301,11 @@ stdenv.mkDerivation {
             -path "*/node_modules/node-addon-require-builtin-''${addon_abi}" -print -quit)
           if [ -z "$addon_pkg" ]; then
             echo "patched addon: node-addon-require-builtin-''${addon_abi} not found" >&2
+            exit 1
+          fi
+          if [ ! -e "$addon_pkg/prebuilt/''${addon_abi}-napi-v9.node" ]; then
+            echo "patched addon: expected prebuilt/''${addon_abi}-napi-v9.node is missing" >&2
+            find "$addon_pkg/prebuilt" -maxdepth 1 -type f -print >&2 || true
             exit 1
           fi
           install -Dm444 "${patchedAddon}/lib/require_builtin.node" \
@@ -316,6 +334,11 @@ stdenv.mkDerivation {
     mkdir -p "$out/bin" "$out/lib"
     install -Dm444 "${dshBuild}/lib/dsh-builtin-compat.cjs" "$out/lib/dsh-builtin-compat.cjs"
     install -Dm444 "${dshBuild}/lib/read-profile-template.mjs" "$out/lib/read-profile-template.mjs"
+    # When the patched addon is present (all flake packages supply it), its
+    # decoder is the supported getter path: the launcher does not expose Node
+    # internals or preload the JS fallback.  profileMeta is a separate
+    # build-time consumer and keeps the compat preload.  runtime-no-compat-preload
+    # pins this production decision.
     makeBinaryWrapper "${nodejs}/bin/node" "$out/bin/dsh" \
       ${
         if patchedAddon == null then

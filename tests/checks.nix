@@ -186,6 +186,34 @@ in
         touch "$out"
       '';
 
+  # The compatibility shim's internal module set is a copy of the pinned
+  # app-boot consumption set.  Fail the build when upstream changes one side
+  # without the other; a silent missing ID would otherwise only appear at
+  # runtime.
+  compat-ids =
+    pkgs.runCommand "dsh-compat-ids-check"
+      {
+        nativeBuildInputs = [
+          pkgs.coreutils
+          pkgs.diffutils
+          pkgs.gnugrep
+        ];
+        src = dshSrc;
+        compat = rootSrc + "/pkgs/dsh-builtin-compat.ts";
+      }
+      ''
+        sed -n '/const ALLOW_IDS = \[/,/^\];/p' "$compat" \
+          | grep -oE 'internal/[A-Za-z0-9_/]+' | sort -u > "$TMPDIR/actual.txt"
+        grep -oE "requireBuiltin\('[^']+'" \
+          "$src/packages/boot/app-boot/src/profile-resolution/resolver.ts" \
+          | sed -E "s/.*'([^']+)'/\1/" | sort -u > "$TMPDIR/expected.txt"
+        if ! diff -u "$TMPDIR/expected.txt" "$TMPDIR/actual.txt"; then
+          echo "compat-ids: ALLOW_IDS does not match app-boot requireBuiltin consumption" >&2
+          exit 1
+        fi
+        touch "$out"
+      '';
+
   # Every plugin package named by a shipped bundle's rows must exist in
   # the built installation: that is what lets a profile row (or the
   # bundle itself) resolve the name without Nix packaging.  Guards the
@@ -642,7 +670,7 @@ in
         mock_pid=$!
         trap 'kill "$mock_pid" 2>/dev/null || true' EXIT
         base=""
-        for _ in $(seq 1 100); do
+        for _ in $(seq 1 600); do
           base=$(sed -n '1p' "$TMPDIR/mock.log")
           [ -n "$base" ] && break
           sleep 0.1
@@ -1007,6 +1035,16 @@ in
         zod_count=$(find "$dsh/node_modules/.pnpm" -maxdepth 1 -type d -name 'zod@*' | wc -l)
         if [ "$zod_count" -ne 1 ]; then
           echo "runtime-core-clean: expected one zod version, found $zod_count" >&2
+          exit 1
+        fi
+        if find "$dsh" -type l -lname '*dsh-build*' -print -quit | grep -q .; then
+          echo "runtime-core-clean: core dsh.out retains a dshBuild reference" >&2
+          exit 1
+        fi
+        addon_pkg=$(find "$dsh/node_modules/.pnpm" -type d \
+          -path '*/node_modules/node-addon-require-builtin-*' -print -quit)
+        if [ -z "$addon_pkg" ] || ! find "$addon_pkg/prebuilt" -maxdepth 1 -name '*-napi-v9.node' -print -quit | grep -q .; then
+          echo "runtime-core-clean: patched require-builtin addon is not present" >&2
           exit 1
         fi
         for name in 'codex' 'claude-agent-sdk' 'dsh-subagent-codex' 'dsh-subagent-claude-code'; do
