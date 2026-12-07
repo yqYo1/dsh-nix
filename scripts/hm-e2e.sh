@@ -262,15 +262,20 @@ echo "hm host e2e: generation $generation (GC root: $artifact_dir/generation)"
 
 # --- full dev/build output: upstream e2e tests and test-only deps ----------
 # The suite comes from the pinned dsh dev output; the executable under test
-# remains the HM-installed package above.  Realise it explicitly so a broken
-# test/build tree fails before running the suite.
-nix build "${nix_cache_opts[@]}" --impure --accept-flake-config --no-update-lock-file --no-write-lock-file --out-link "$tmp/upstream-dev" --expr "let h = $base; in h.packageDev" \
-	-L 2>"$tmp/upstream-dev-build.log" ||
-	fail "nix build of dsh dev output failed (see $tmp/upstream-dev-build.log)"
-dev_real=$(readlink -f "$tmp/upstream-dev") || fail "dsh dev out-link is dangling"
-[[ $dev_real == "$dev_out" ]] ||
-	fail "dsh dev out-link ($dev_real) != evaluated path ($dev_out)"
-echo "hm host e2e: upstream e2e test tree $dev_real"
+# remains the HM-installed package above.  Realise it only when the upstream
+# suite is actually run; hm-host skips the suite in CI and must not pay the
+# 2.5 GiB dev-tree build.
+if [ "${DSH_HM_E2E_SKIP_UPSTREAM:-0}" = "1" ]; then
+	echo "hm host e2e: upstream e2e skipped; dev output not realised"
+else
+	nix build "${nix_cache_opts[@]}" --impure --accept-flake-config --no-update-lock-file --no-write-lock-file --out-link "$tmp/upstream-dev" --expr "let h = $base; in h.packageDev" \
+		-L 2>"$tmp/upstream-dev-build.log" ||
+		fail "nix build of dsh dev output failed (see $tmp/upstream-dev-build.log)"
+	dev_real=$(readlink -f "$tmp/upstream-dev") || fail "dsh dev out-link is dangling"
+	[[ $dev_real == "$dev_out" ]] ||
+		fail "dsh dev out-link ($dev_real) != evaluated path ($dev_out)"
+	echo "hm host e2e: upstream e2e test tree $dev_real"
+fi
 
 # --- shared-DB proof: the installed dsh link resolves to the evaluated
 # output path.  Derivation-path equality is not stable here: the test and the

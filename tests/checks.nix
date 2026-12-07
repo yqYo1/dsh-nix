@@ -220,7 +220,7 @@ in
               continue
             fi
             yq -r '.. | .name? // "" | select(. != "")' "$f" \
-              | grep -E '^@deepseek-ai/' >> "$TMPDIR/names.txt" || true
+              | grep -v ':' >> "$TMPDIR/names.txt" || true
           done < "$TMPDIR/patches.txt"
         done < "$TMPDIR/pkgs.txt"
         if [ -s "$TMPDIR/problems.txt" ]; then
