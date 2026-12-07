@@ -108,48 +108,47 @@ jobs:
 
           head=$(git rev-parse HEAD)
           # PRs created by GITHUB_TOKEN get pull_request runs in the
-          # action_required state. Approve those runs, wait for their check
-          # runs, and merge only after the required checks are green. Do not
-          # dispatch a separate workflow run: dispatched runs do not attach
-          # check runs to the PR and therefore cannot satisfy the ruleset.
-          for workflow in ci.yml; do
-            state=""
-            approved=""
-            for _ in $(seq 1 240); do
-              runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" \
-                --branch "$BRANCH" --event pull_request --limit 20 \
-                --json databaseId,headSha,status,conclusion)
-              selected=$(printf '%s' "$runs" | jq -c --arg sha "$head" \
-                '[.[] | select(.headSha == $sha)] | sort_by(.databaseId) | last // null')
-              if [ "$selected" = "null" ]; then
-                sleep 5
-                continue
-              fi
-
-              run_id=$(printf '%s' "$selected" | jq -r .databaseId)
-              status=$(printf '%s' "$selected" | jq -r .status)
-              conclusion=$(printf '%s' "$selected" | jq -r .conclusion)
-              if [ "$conclusion" = "action_required" ]; then
-                if [ "$approved" != "$run_id" ]; then
-                  echo "approving ${workflow} run ${run_id}"
-                  gh api --method POST \
-                    "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/approve" >/dev/null
-                  approved="$run_id"
-                fi
-                sleep 5
-                continue
-              fi
-              if [ "$status" = "completed" ]; then
-                state="$conclusion"
-                break
-              fi
-              sleep 10
+          # action_required state. Approve all such runs for this head, then
+          # wait for the ruleset's required checks via `gh pr checks
+          # --required`. Do not dispatch a separate workflow run: dispatched
+          # runs do not attach check runs to the PR and therefore cannot
+          # satisfy the ruleset. Do not enumerate workflow files here; the
+          # ruleset's required contexts are the source of truth.
+          state=""
+          approved_runs=" "
+          for _ in $(seq 1 240); do
+            runs=$(gh run list --repo "$GITHUB_REPOSITORY" \
+              --branch "$BRANCH" --event pull_request --limit 20 \
+              --json databaseId,headSha,conclusion)
+            action_required=$(printf '%s' "$runs" | jq -r --arg sha "$head" \
+              '.[] | select(.headSha == $sha and .conclusion == "action_required") | .databaseId')
+            for run_id in $action_required; do
+              case "$approved_runs" in
+                *" $run_id "*) continue ;;
+              esac
+              echo "approving pull_request run ${run_id}"
+              gh api --method POST \
+                "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/approve" >/dev/null
+              approved_runs="${approved_runs}${run_id} "
             done
-            if [ "${state:-}" != "success" ]; then
-              echo "CI workflow ${workflow} failed; leaving PR #${pr} open" >&2
+
+            checks=$(gh pr checks "$pr" --repo "$GITHUB_REPOSITORY" --required --json name,state 2>/dev/null || true)
+            if [ -n "$checks" ] && printf '%s' "$checks" | jq -e \
+              'length > 0 and all(.[]; .state == "SUCCESS")' >/dev/null; then
+              state="success"
+              break
+            fi
+            if [ -n "$checks" ] && printf '%s' "$checks" | jq -e \
+              'any(.[]; .state == "FAILURE" or .state == "CANCELLED" or .state == "ERROR")' >/dev/null; then
+              echo "required checks failed; leaving PR #${pr} open" >&2
               exit 1
             fi
+            sleep 10
           done
+          if [ "${state:-}" != "success" ]; then
+            echo "required checks did not pass; leaving PR #${pr} open" >&2
+            exit 1
+          fi
           title=$(gh pr view "$pr" --json title --jq .title)
           gh pr merge "$pr" --squash --delete-branch \
             --subject "${title} (#${pr})" --body ""
@@ -177,27 +176,25 @@ jobs:
           set -euo pipefail
           gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main
           main_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)
-          for workflow in ci.yml; do
-            state=""
-            for _ in $(seq 1 240); do
-              runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" \
-                --branch main --event workflow_dispatch --limit 20 \
-                --json databaseId,headSha,status,conclusion)
-              selected=$(printf '%s' "$runs" | jq -c --arg sha "$main_sha" \
-                '[.[] | select(.headSha == $sha)] | sort_by(.databaseId) | last // null')
-              if [ "$selected" = "null" ]; then
-                sleep 5
-                continue
-              fi
-              status=$(printf '%s' "$selected" | jq -r .status)
-              if [ "$status" = "completed" ]; then
-                state=$(printf '%s' "$selected" | jq -r .conclusion)
-                break
-              fi
-              sleep 10
-            done
-            if [ "${state:-}" != "success" ]; then
-              echo "post-merge main workflow ${workflow} failed" >&2
-              exit 1
+          state=""
+          for _ in $(seq 1 240); do
+            runs=$(gh run list --repo "$GITHUB_REPOSITORY" \
+              --branch main --event workflow_dispatch --limit 20 \
+              --json databaseId,headSha,status,conclusion)
+            selected=$(printf '%s' "$runs" | jq -c --arg sha "$main_sha" \
+              '[.[] | select(.headSha == $sha)] | sort_by(.databaseId) | last // null')
+            if [ "$selected" = "null" ]; then
+              sleep 5
+              continue
             fi
+            status=$(printf '%s' "$selected" | jq -r .status)
+            if [ "$status" = "completed" ]; then
+              state=$(printf '%s' "$selected" | jq -r .conclusion)
+              break
+            fi
+            sleep 10
           done
+          if [ "${state:-}" != "success" ]; then
+            echo "post-merge main workflow failed" >&2
+            exit 1
+          fi
