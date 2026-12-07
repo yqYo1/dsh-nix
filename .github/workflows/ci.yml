@@ -1,7 +1,9 @@
 # Deterministic CI for work branches: pinned Nix, immutable inputs, real checks.
 #
-# Runs on pull requests and on every push, including main.  Main must carry
-# the same gates as the PR so a post-merge regression is caught immediately.
+# Runs on pull requests and on main pushes.  Main must carry the same gates as
+# the PR so a post-merge regression is caught immediately.  Feature-branch push
+# runs are deliberately not created: the pull_request run is the required
+# check set and creating both duplicates every gate.
 # Root and tests flake checks run in parallel; the host Home Manager E2E waits
 # for the tests check.  No gate is continue-on-error or masked.
 # Cachix is pull-only in these jobs; only the user-facing ARM runtime package
@@ -11,6 +13,8 @@ name: ci
 on:
   pull_request:
   push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
