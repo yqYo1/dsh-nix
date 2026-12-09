@@ -163,6 +163,11 @@ let
               echo "dshBuild patched addon: node-addon-require-builtin-''${addon_abi} not found" >&2
               exit 1
             fi
+            if [ ! -e "$addon_pkg/prebuilt/''${addon_abi}-napi-v9.node" ]; then
+              echo "dshBuild patched addon: expected prebuilt/''${addon_abi}-napi-v9.node is missing" >&2
+              find "$addon_pkg/prebuilt" -maxdepth 1 -type f -print >&2 || true
+              exit 1
+            fi
             install -Dm444 "${patchedAddon}/lib/require_builtin.node" \
               "$addon_pkg/prebuilt/''${addon_abi}-napi-v9.node"
           ''
@@ -182,6 +187,10 @@ let
     pname = "dsh-runtime-src";
     inherit version;
     src = dshBuild;
+    # This is an intermediate workspace view.  Package-local production links
+    # are resolved by the production install in the dsh derivation below, so
+    # they may be temporarily dangling here.  The final derivation performs
+    # the fail-closed dangling-link check after installation.
     dontCheckForBrokenSymlinks = true;
     nativeBuildInputs = [ python3 ];
 
@@ -201,10 +210,6 @@ stdenv.mkDerivation {
     "out"
     "profileMeta"
   ];
-  # The production workspace still carries pnpm peer/type links that are not
-  # runtime dependencies; remove the dangling ones instead of shipping an
-  # unnecessary full development tree.
-  dontCheckForBrokenSymlinks = true;
 
   # Runtime build inputs only: no TypeScript, node-gyp, python3 or test tools.
   nativeBuildInputs = [
@@ -213,6 +218,7 @@ stdenv.mkDerivation {
     pnpmConfigHook
     makeBinaryWrapper
     jq
+    python3
   ];
   inherit pnpmDeps;
   env.CI = "true";
@@ -259,6 +265,11 @@ stdenv.mkDerivation {
       \( -name 'vitest' -o -name '@vitest' -o -name 'playwright' \
          -o -name 'jsdom' -o -name '@testing-library' -o -name 'fast-check' \) \
       -prune -exec rm -rf {} + || true
+    # pnpm leaves peer/type links to packages outside the production closure.
+    # Remove only dangling links that are not declared production dependencies;
+    # a missing declared dependency fails closed.  Nix then validates the
+    # resulting output with its normal dangling-link check.
+    python3 ${../lib/prune-dangling-links.py} --root "$out"
 
     # `dsh-web` imports `zod` from its typert host/client entries without
     # declaring it as a direct dependency.  pnpm's isolated layout keeps it
@@ -284,6 +295,11 @@ stdenv.mkDerivation {
             -path "*/node_modules/node-addon-require-builtin-''${addon_abi}" -print -quit)
           if [ -z "$addon_pkg" ]; then
             echo "patched addon: node-addon-require-builtin-''${addon_abi} not found" >&2
+            exit 1
+          fi
+          if [ ! -e "$addon_pkg/prebuilt/''${addon_abi}-napi-v9.node" ]; then
+            echo "patched addon: expected prebuilt/''${addon_abi}-napi-v9.node is missing" >&2
+            find "$addon_pkg/prebuilt" -maxdepth 1 -type f -print >&2 || true
             exit 1
           fi
           install -Dm444 "${patchedAddon}/lib/require_builtin.node" \
@@ -312,6 +328,11 @@ stdenv.mkDerivation {
     mkdir -p "$out/bin" "$out/lib"
     install -Dm444 "${dshBuild}/lib/dsh-builtin-compat.cjs" "$out/lib/dsh-builtin-compat.cjs"
     install -Dm444 "${dshBuild}/lib/read-profile-template.mjs" "$out/lib/read-profile-template.mjs"
+    # When the patched addon is present (all flake packages supply it), its
+    # decoder is the supported getter path: the launcher does not expose Node
+    # internals or preload the JS fallback.  profileMeta is a separate
+    # build-time consumer and keeps the compat preload.  runtime-no-compat-preload
+    # pins this production decision.
     makeBinaryWrapper "${nodejs}/bin/node" "$out/bin/dsh" \
       ${
         if patchedAddon == null then

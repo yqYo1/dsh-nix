@@ -21,6 +21,7 @@ let
   movedTestChecks = [
     "boot-checker-wiring"
     "bundle-packages"
+    "compat-ids"
     "home-module"
     "official-bundles"
     "official-on-demand"
