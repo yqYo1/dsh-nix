@@ -242,9 +242,12 @@ stdenv.mkDerivation {
     # the host one is a runtime dependency; remove the other after the
     # production install so the output matches the declared target.
     other_native="${if stdenv.hostPlatform.isAarch64 then "linux-x64" else "linux-arm64"}"
-    rm -rf "$out/native/system/packages/$other_native"
+    rm -rf "$out/native/system/packages/$other_native" \
+      "$out/native/system/packages/darwin-arm64" "$out/native/system/packages/darwin-x64"
     find "$out" -type d -path "*/prebuilds/$other_native" -prune -exec rm -rf {} +
+    find "$out" -type d -path '*/prebuilds/darwin-*' -prune -exec rm -rf {} +
     find "$out" -type l -lname "*$other_native*" -delete
+    find "$out" -type l -lname '*darwin-*' -delete
     # Remove test-runner views that the production install may have carried
     # through the package-local pnpm layout.
     find "$out" -path '*/node_modules/.pnpm/*' \
@@ -260,12 +263,13 @@ stdenv.mkDerivation {
     # `dsh-web` imports `zod` from its typert host/client entries without
     # declaring it as a direct dependency.  pnpm's isolated layout keeps it
     # under .pnpm only, so expose the single installed copy at the runtime
-    # root; package-local imports then resolve through Node's lookup.
-    zod_dir=$(find "$out/node_modules/.pnpm" -maxdepth 1 -type d -name 'zod@*' -print | sort -V | tail -1)
-    if [ -z "$zod_dir" ]; then
-      echo "dsh runtime: zod is missing from the production dependency closure" >&2
+    # root; multiple versions would make the resolution ambiguous.
+    mapfile -t zod_dirs < <(find "$out/node_modules/.pnpm" -maxdepth 1 -type d -name 'zod@*' -print | sort)
+    if [ "''${#zod_dirs[@]}" -ne 1 ]; then
+      echo "dsh runtime: expected exactly one zod version, found ''${#zod_dirs[@]}: ''${zod_dirs[*]}" >&2
       exit 1
     fi
+    zod_dir="''${zod_dirs[0]}"
     if [ ! -e "$out/node_modules/zod" ] && [ ! -L "$out/node_modules/zod" ]; then
       ln -s ".pnpm/$(basename "$zod_dir")/node_modules/zod" "$out/node_modules/zod"
     fi

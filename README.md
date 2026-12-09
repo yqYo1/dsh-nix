@@ -65,7 +65,7 @@ The official installable plugin set is the catalog maintained in `lib/official-b
   - `@deepseek-ai/dsh-subagent-codex`
   - `@deepseek-ai/dsh-subagent-claude-code`
 
-In-box dsh bundles are installation dependencies, so their names resolve without any dsh profile link.
+In-box dsh bundles are npm-installation dependencies, so their names resolve without any dsh profile link.
 On-demand bundles are catalog-only (not installation dependencies), so the separately packaged bundle root is linked into the dsh profile when named; without that link dsh would skip the bundle.
 
 ```nix
@@ -155,7 +155,6 @@ environment.systemPackages = [ pkgs.dsh ];
 ```
 
 The Home Manager module defaults to the flake's pinned `packages.<system>.dsh`; an explicitly specified `package` is never replaced or rewrapped.
-An explicitly specified `package` is never replaced or rewrapped by the module.
 
 ### Home Manager
 
@@ -204,9 +203,9 @@ programs.dsh = {
 
 `web`, `headless`, `sdk`, `sdk-minimal`, and `acp` are the shipped profile templates (upstream `PROFILE_TEMPLATES`).
 All five default to enabled; their bundle list is read from the installed dsh at build time, so it is never maintained here.
-`templates.<name>.enable = false` removes one template profile; disabling all five installs no template profiles.
+`templates.<name>.enable = false` removes one template profile when `programs.dsh.removeOrphanProfiles = true`; with the default `false`, the profile is retained and reported. Disabling all five installs no template profiles on a fresh activation.
 `templates.<name>.extraPlugins` and `templates.<name>.userPatches` add entries or override only the rows they name. `extraPlugins` accepts the same forms as `plugins`. A bundle already contributed by the template cannot be listed again (the build fails), whether extending it in place or through `extends`; template bundles cannot be removed.
-`profiles.<name>` declares a user-defined profile and must set either `plugins` (full custom composition) or `extends = "<template>"` (template bundles and settings with `extraPlugins`/`userPatches` applied on top), not both. For a user profile, `extraPlugins` requires `extends`; `profiles.<name>.enable = false` removes a user profile. `profiles` starts empty; the five templates above are the only profiles installed by default.
+`profiles.<name>` declares a user-defined profile and must set either `plugins` (full custom composition) or `extends = "<template>"` (template bundles and settings with `extraPlugins`/`userPatches` applied on top), not both. For a user profile, `extraPlugins` requires `extends`; `profiles.<name>.enable = false` removes a user profile when `removeOrphanProfiles = true`, otherwise retains it. `profiles` starts empty; the five templates above are the only profiles installed by default.
 
 The template profile and a user profile of the same name are exclusive: `profiles.web` requires `templates.web.enable = false`, otherwise evaluation fails. An `extends` reference does not require the template profile to be enabled, so `profiles.research.extends = "web"` works with `templates.web.enable = false`.
 
@@ -221,6 +220,7 @@ The home-level patch (`homePatchesFile`) is applied after each profile's own pat
 
 - `programs.dsh.enable` — install the CLI and run profile activation.
 - `programs.dsh.package` — the `dsh` Nix derivation; defaults to `pkgs.dsh` via the overlay or the bundled build. Default dsh profile templates read `dsh.profileMeta`; in-box installation bundles resolve from `dsh.out`; on-demand bundles resolve from their separate bundle packages.
+- `programs.dsh.removeOrphanProfiles` — remove profiles previously managed by the module when they are no longer declared (default `false`; with `false`, they are retained and reported).
 - `programs.dsh.templates.<name>` — a shipped template profile: `enable` (default `true`), `extraPlugins`, `userPatches`/`userPatchesFile`.
 - `programs.dsh.profiles.<name>` — a user-defined profile: `enable` (default `true`), `extends`, `extraPlugins`, `plugins`, `userPatches`/`userPatchesFile`.
 - `programs.dsh.homePatchesFile` — machine-level `cordis.patch.yml`, applied after each profile's patch layer.
@@ -229,7 +229,7 @@ The home-level patch (`homePatchesFile`) is applied after each profile's own pat
 #### Activation
 
 Activation materialises each immutable profile into `~/.dsh/profiles/<name>` and skips re-materialising an unchanged profile.
-Profiles owned by the module are updated and removed; sessions, settings, credentials, and unmanaged profiles are preserved. Running an agent requires credentials.
+Profiles owned by the module are updated; removed profiles are deleted only when `removeOrphanProfiles = true`, otherwise they are retained and reported. Sessions, settings, credentials, and unmanaged profiles are preserved. Running an agent requires credentials.
 
 ```sh
 dsh --profile headless "task"

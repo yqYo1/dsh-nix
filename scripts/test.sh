@@ -20,3 +20,5 @@ fi
 
 nix flake check --accept-flake-config --no-update-lock-file --no-write-lock-file "$@"
 nix flake check ./tests --accept-flake-config --no-update-lock-file --no-write-lock-file "$@"
+system=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --no-write-lock-file --expr builtins.currentSystem)
+bash scripts/check-negative.sh "$system"

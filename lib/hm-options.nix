@@ -7,8 +7,9 @@ let
         default = true;
         description = ''
           Whether the shipped template profile is materialised under
-          ~/.dsh/profiles/<name>. Disabling it removes the profile and allows a
-          user-defined profile with the same name.
+          ~/.dsh/profiles/<name>. Disabling it retains the existing profile
+          and allows a user-defined profile with the same name; set
+          programs.dsh.removeOrphanProfiles = true to delete it.
         '';
       };
       extraPlugins = lib.mkOption {
@@ -51,7 +52,8 @@ let
         default = true;
         description = ''
           Whether this user-defined profile is materialised under
-          ~/.dsh/profiles. A disabled profile is removed on activation.
+          ~/.dsh/profiles. A disabled profile is retained and reported by
+          default; set programs.dsh.removeOrphanProfiles = true to delete it.
         '';
       };
       extends = lib.mkOption {

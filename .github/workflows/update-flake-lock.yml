@@ -102,7 +102,7 @@ jobs:
               --title "chore(flake): update locked inputs" \
               --body "Automated update of \`nixpkgs\`, \`systems\`, and \`treefmt-nix\` in \`flake.lock\`. The \`dsh\` input is intentionally excluded and remains owned by \`update-dsh.yml\`.
 
-          The workflow approves the pull_request CI and build runs, waits for the required checks, and merges only after they pass.")
+          The workflow approves the pull_request CI run, waits for the required checks, and merges only after they pass.")
             pr=${url##*/}
           fi
 
@@ -112,7 +112,7 @@ jobs:
           # runs, and merge only after the required checks are green. Do not
           # dispatch a separate workflow run: dispatched runs do not attach
           # check runs to the PR and therefore cannot satisfy the ruleset.
-          for workflow in ci.yml build.yml; do
+          for workflow in ci.yml; do
             state=""
             approved=""
             for _ in $(seq 1 240); do
@@ -150,7 +150,9 @@ jobs:
               exit 1
             fi
           done
-          gh pr merge "$pr" --squash --delete-branch
+          title=$(gh pr view "$pr" --json title --jq .title)
+          gh pr merge "$pr" --squash --delete-branch \
+            --subject "${title} (#${pr})" --body ""
 
       - name: Close stale automation branch and PR when no lock change
         if: steps.update.outputs.changed != 'true'
@@ -173,10 +175,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          main_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)
           gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main
-          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref main
-          for workflow in ci.yml build.yml; do
+          main_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)
+          for workflow in ci.yml; do
             state=""
             for _ in $(seq 1 240); do
               runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" \

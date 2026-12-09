@@ -184,7 +184,7 @@ fi
 # verification. Address the whole Git repository with dir=tests, so the
 # path:../. parent stays inside the source root (not a tests-only source tree).
 system=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --no-write-lock-file --expr 'builtins.currentSystem')
-base="let fl = builtins.getFlake \"git+file://$repo_root?dir=tests\"; in import ./tests/hm-host.nix { pkgsPath = fl.inputs.nixpkgs.outPath; hmPath = fl.inputs.home-manager.outPath; dshSrc = fl.inputs.dsh-nix.inputs.dsh; system = \"$system\"; username = \"$outer_user\"; homeDirectory = \"$HOME\"; }"
+base="let fl = builtins.getFlake \"git+file://$repo_root?dir=tests\"; in import ./tests/hm-host.nix { pkgsPath = fl.inputs.nixpkgs.outPath; hmPath = fl.inputs.home-manager.outPath; dshSrc = fl.inputs.dsh-nix.inputs.dsh; system = \"$system\"; username = \"$outer_user\"; homeDirectory = \"$HOME\"; officialBundles = fl.inputs.dsh-nix.officialBundles; }"
 hm_rev=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --no-write-lock-file --expr "let h = (builtins.getFlake \"git+file://$repo_root?dir=tests\").inputs.home-manager; in h.rev or h.sourceInfo.rev or (throw \"home-manager rev unavailable\")") ||
 	fail "could not resolve pinned home-manager rev from the tests flake"
 nixpkgs_rev=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --no-write-lock-file --expr "let n = (builtins.getFlake \"git+file://$repo_root?dir=tests\").inputs.nixpkgs; in n.rev or n.sourceInfo.rev or (throw \"nixpkgs rev unavailable\")") ||
@@ -262,15 +262,20 @@ echo "hm host e2e: generation $generation (GC root: $artifact_dir/generation)"
 
 # --- full dev/build output: upstream e2e tests and test-only deps ----------
 # The suite comes from the pinned dsh dev output; the executable under test
-# remains the HM-installed package above.  Realise it explicitly so a broken
-# test/build tree fails before running the suite.
-nix build "${nix_cache_opts[@]}" --impure --accept-flake-config --no-update-lock-file --no-write-lock-file --out-link "$tmp/upstream-dev" --expr "let h = $base; in h.packageDev" \
-	-L 2>"$tmp/upstream-dev-build.log" ||
-	fail "nix build of dsh dev output failed (see $tmp/upstream-dev-build.log)"
-dev_real=$(readlink -f "$tmp/upstream-dev") || fail "dsh dev out-link is dangling"
-[[ $dev_real == "$dev_out" ]] ||
-	fail "dsh dev out-link ($dev_real) != evaluated path ($dev_out)"
-echo "hm host e2e: upstream e2e test tree $dev_real"
+# remains the HM-installed package above.  Realise it only when the upstream
+# suite is actually run; hm-host skips the suite in CI and must not pay the
+# 2.5 GiB dev-tree build.
+if [ "${DSH_HM_E2E_SKIP_UPSTREAM:-0}" = "1" ]; then
+	echo "hm host e2e: upstream e2e skipped; dev output not realised"
+else
+	nix build "${nix_cache_opts[@]}" --impure --accept-flake-config --no-update-lock-file --no-write-lock-file --out-link "$tmp/upstream-dev" --expr "let h = $base; in h.packageDev" \
+		-L 2>"$tmp/upstream-dev-build.log" ||
+		fail "nix build of dsh dev output failed (see $tmp/upstream-dev-build.log)"
+	dev_real=$(readlink -f "$tmp/upstream-dev") || fail "dsh dev out-link is dangling"
+	[[ $dev_real == "$dev_out" ]] ||
+		fail "dsh dev out-link ($dev_real) != evaluated path ($dev_out)"
+	echo "hm host e2e: upstream e2e test tree $dev_real"
+fi
 
 # --- shared-DB proof: the installed dsh link resolves to the evaluated
 # output path.  Derivation-path equality is not stable here: the test and the

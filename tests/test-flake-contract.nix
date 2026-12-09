@@ -20,22 +20,32 @@ let
   # owned by the tests flake (sorted).
   movedTestChecks = [
     "boot-checker-wiring"
+    "bundle-packages"
     "home-module"
     "official-bundles"
     "official-on-demand"
     "official-plugin-resolution"
+    "plugin-roots"
     "profile-boot-experimental"
     "profile-boot-headless"
     "profile-boot-web"
     "profile-boot-web-nobase"
+    "profile-cli-help"
+    "profile-cli-web"
     "profile-nix-plugin"
     "profile-official-on-demand"
     "profile-official-plugin"
     "profile-regression"
+    "profile-runner-no-network"
+    "profile-runner-success"
     "profile-template"
     "profile-template-extension"
     "profile-templates"
     "profile-user-npm"
+    "readme-catalog"
+    "runtime-clean"
+    "runtime-core-clean"
+    "runtime-no-compat-preload"
   ];
 
   fail = msg: throw "test-flake-contract: ${msg}";
@@ -178,10 +188,17 @@ let
       fail "parent checks.${system} must be exactly the non-test checks ${builtins.toJSON rootChecks}; got: ${builtins.toJSON parentCheckNames}"
     else
       true;
-  missingTestsChecks = builtins.filter (name: !(builtins.elem name testsCheckNames)) movedTestChecks;
+  expectedTestsChecks = builtins.sort builtins.lessThan (
+    movedTestChecks
+    ++ [
+      "home-manager-integration"
+      "test-flake-contract"
+    ]
+  );
+  actualTestsChecks = builtins.sort builtins.lessThan testsCheckNames;
   c15 =
-    if missingTestsChecks != [ ] then
-      fail "tests flake is missing moved test checks: ${builtins.toJSON missingTestsChecks}"
+    if actualTestsChecks != expectedTestsChecks then
+      fail "tests checks must be exactly ${builtins.toJSON expectedTestsChecks}; got ${builtins.toJSON actualTestsChecks}"
     else
       true;
 

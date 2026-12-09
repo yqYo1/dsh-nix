@@ -4,7 +4,8 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$repo_root"
 system=$(nix eval --impure --raw --accept-flake-config --no-update-lock-file --no-write-lock-file --expr builtins.currentSystem)
-scratch=$(mktemp -d -t dsh-hm-real.XXXXXXXX)
+scratch=$(mktemp -d "${TMPDIR:?}/dsh-hm-real.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
 
 nix build --accept-flake-config --no-update-lock-file --no-write-lock-file \
 	"./tests#checks.${system}.home-manager-integration" \

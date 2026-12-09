@@ -220,7 +220,7 @@ in
               continue
             fi
             yq -r '.. | .name? // "" | select(. != "")' "$f" \
-              | grep -E '^@deepseek-ai/' >> "$TMPDIR/names.txt" || true
+              | grep -v ':' >> "$TMPDIR/names.txt" || true
           done < "$TMPDIR/patches.txt"
         done < "$TMPDIR/pkgs.txt"
         if [ -s "$TMPDIR/problems.txt" ]; then
@@ -966,8 +966,10 @@ in
       ''
         test "$(jq -r .name "$dshBundleCodex/package.json")" = "@deepseek-ai/dsh-subagent-codex"
         test "$(jq -r .name "$dshBundleClaudeCode/package.json")" = "@deepseek-ai/dsh-subagent-claude-code"
-        test -x "$dshBundleCodex/node_modules/.pnpm/@openai+codex@0.153.4/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex"
-        test -x "$dshBundleClaudeCode/node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/claude"
+        codex_bin=$(find "$dshBundleCodex" \( -type f -o -type l \) -path '*/vendor/*/bin/codex' -print -quit)
+        test -n "$codex_bin" && test -x "$codex_bin" || { echo "bundle-packages: codex provider binary missing" >&2; exit 1; }
+        claude_bin=$(find "$dshBundleClaudeCode" \( -type f -o -type l \) -name claude -print -quit)
+        test -n "$claude_bin" && test -x "$claude_bin" || { echo "bundle-packages: Claude provider binary missing" >&2; exit 1; }
         test "$(readlink "$dshBundleCodex/node_modules/@deepseek-ai/dsh-brand")" = "$dshPackage/packages/util/brand"
         test "$(readlink "$dshBundleClaudeCode/node_modules/@deepseek-ai/dsh-tool-subagent")" = "$dshPackage/packages/subagent/tool-subagent"
         if find "$dshBundleCodex" "$dshBundleClaudeCode" -type l -lname '*dsh-build*' -print -quit | grep -q .; then

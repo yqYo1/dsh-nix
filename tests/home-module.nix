@@ -125,8 +125,7 @@ let
       }).home.activation.dshProfiles
       true
   );
-in
-{
+
   checks = [
     # No machine layer configured: no home.file entry for it.
     (lib.hasAttr ".dsh/cordis.patch.yml" config.home.file == false)
@@ -165,30 +164,8 @@ in
     # Enabling a template and defining a profile of the same name clash.
     (clash.success == false)
   ];
-  all = lib.all (x: x) [
-    (lib.hasAttr ".dsh/cordis.patch.yml" config.home.file == false)
-    (lib.hasInfix "\"$HOME/.dsh/profiles\"/agent" activation)
-    (lib.hasInfix "/'" activation == false)
-    (lib.hasInfix ".dsh-nix-stamp" activation)
-    (lib.hasInfix "dsh-profile-agent" activation)
-    (lib.hasInfix ".dsh-nix-managed-profiles" activation)
-    (config.programs.dsh.removeOrphanProfiles == false)
-    (lib.hasInfix "removeOrphanProfiles=0" activation)
-    (builtins.length config.home.packages == 1)
-    (builtins.head config.home.packages == externalPackage)
-    ((builtins.head config.home.packages).outPath == externalPackage.outPath)
-    (
-      lib.attrNames templateConfig.programs.dsh.templates == [
-        "headless"
-        "web"
-      ]
-    )
-    (lib.hasInfix "\"$HOME/.dsh/profiles\"/web" (activationOf templateConfig))
-    (lib.hasInfix "\"$HOME/.dsh/profiles\"/headless" (activationOf templateConfig) == false)
-    (lib.hasInfix "dsh-profile-web" (activationOf templateConfig))
-    (lib.hasInfix "\"$HOME/.dsh/profiles\"/web" (activationOf customConfig))
-    (lib.hasInfix "\"$HOME/.dsh/profiles\"/research" (activationOf extendsConfig))
-    (lib.hasInfix "\"$HOME/.dsh/profiles\"/web" (activationOf extendsConfig) == false)
-    (clash.success == false)
-  ];
+in
+{
+  inherit checks;
+  all = lib.all (x: x) checks;
 }

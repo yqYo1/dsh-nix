@@ -1,7 +1,9 @@
 # Deterministic CI for work branches: pinned Nix, immutable inputs, real checks.
 #
-# Runs on pull requests and on every push, including main.  Main must carry
-# the same gates as the PR so a post-merge regression is caught immediately.
+# Runs on pull requests and on main pushes.  Main must carry the same gates as
+# the PR so a post-merge regression is caught immediately.  Feature-branch push
+# runs are deliberately not created: the pull_request run is the required
+# check set and creating both duplicates every gate.
 # Root and tests flake checks run in parallel; the host Home Manager E2E waits
 # for the tests check.  No gate is continue-on-error or masked.
 # Cachix is pull-only in these jobs; only the user-facing ARM runtime package
@@ -11,6 +13,8 @@ name: ci
 on:
   pull_request:
   push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -21,8 +25,61 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  dsh_build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Configure Cachix
+        uses: cachix/cachix-action@3ba601ff5bbb07c7220846facfa2cd81eeee15a1 # v16
+        with:
+          name: yqyo1
+          authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
+          skipPush: true
+
+      - name: Verify every fixed-output derivation before the build
+        run: |
+          set -euo pipefail
+          bash scripts/check-fods.sh x86_64-linux
+
+      - name: Build user-facing packages
+        run: |
+          set -euo pipefail
+          nix build \
+            .#dsh \
+            '.#dsh^profileMeta' \
+            .#dshBundleCodex \
+            .#dshBundleClaudeCode \
+            --no-link --accept-flake-config --no-update-lock-file --no-write-lock-file
+
+      - name: Smoke-test the CLI
+        run: nix run --no-update-lock-file --no-write-lock-file --accept-flake-config . -- --version
+
+      - name: Push user-facing packages to Cachix
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          paths=(
+            "$(nix path-info .#dsh)"
+            "$(nix path-info '.#dsh^profileMeta')"
+            "$(nix path-info .#dshBundleCodex)"
+            "$(nix path-info .#dshBundleClaudeCode)"
+          )
+          cachix push yqyo1 "${paths[@]}"
+
   root-checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -74,6 +131,7 @@ jobs:
 
   tests-checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -123,9 +181,15 @@ jobs:
           set -euo pipefail
           nix flake check ./tests --no-update-lock-file --no-write-lock-file --accept-flake-config --system "${{ steps.arch.outputs.system }}"
 
+      - name: Verify negative profile builds fail
+        run: |
+          set -euo pipefail
+          bash scripts/check-negative.sh "${{ steps.arch.outputs.system }}"
+
   hm-host:
-    needs: tests-checks
+    needs: [tests-checks, dsh_build]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -176,13 +240,24 @@ jobs:
           echo "--- hm host e2e evidence (safe listing, no secrets) ---"
           find "${DSH_HM_E2E_ARTIFACT_DIR}" -maxdepth 2 | sort
 
+      - name: Upload HM host evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: hm-host-evidence
+          path: |
+            ${{ runner.temp }}/dsh-hm-host-e2e/*.txt
+            ${{ runner.temp }}/dsh-hm-host-e2e/*.log
+          if-no-files-found: ignore
+
   hm-e2e-shard:
-    needs: tests-checks
+    needs: [tests-checks, dsh_build]
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     env:
       DSH_E2E_SHARD: ${{ matrix.shard }}
       DSH_E2E_SHARD_COUNT: "4"
@@ -234,21 +309,32 @@ jobs:
           nix develop ./tests --no-update-lock-file --no-write-lock-file --accept-flake-config -c \
             env TMPDIR="$TMPDIR" bash scripts/run-upstream-ci.sh "${{ steps.arch.outputs.system }}" "$work"
 
+      - name: Upload shard evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: hm-e2e-shard-${{ matrix.shard }}-evidence
+          path: ${{ runner.temp }}/upstream-dsh-e2e/vitest.log
+          if-no-files-found: ignore
+
   # Keep the required check name stable while the real HM work runs in the
   # hm-host and hm-e2e-shard jobs above.
   hm-e2e:
-    needs: [tests-checks, hm-host, hm-e2e-shard]
+    needs: [dsh_build, tests-checks, hm-host, hm-e2e-shard]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Require every HM E2E job
-        if: needs.tests-checks.result != 'success' || needs.hm-host.result != 'success' || needs.hm-e2e-shard.result != 'success'
+        if: needs.dsh_build.result != 'success' || needs.tests-checks.result != 'success' || needs.hm-host.result != 'success' || needs.hm-e2e-shard.result != 'success'
         run: |
+          echo "dsh_build=${NEEDS_BUILD}" >&2
           echo "tests-checks=${NEEDS_TESTS}" >&2
           echo "hm-host=${NEEDS_HOST}" >&2
           echo "hm-e2e-shard=${NEEDS_SHARDS}" >&2
           exit 1
         env:
+          NEEDS_BUILD: ${{ needs.dsh_build.result }}
           NEEDS_TESTS: ${{ needs.tests-checks.result }}
           NEEDS_HOST: ${{ needs.hm-host.result }}
           NEEDS_SHARDS: ${{ needs.hm-e2e-shard.result }}
@@ -257,6 +343,7 @@ jobs:
 
   aarch64-runtime:
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -280,7 +367,7 @@ jobs:
           set -euo pipefail
           nix build .#packages.aarch64-linux.patched-addon --no-link --accept-flake-config --no-update-lock-file --no-write-lock-file
           addon=$(nix path-info .#packages.aarch64-linux.patched-addon)
-          nix shell nixpkgs#nodejs_24 --command node --expose-internals -e '
+          nix develop ./tests --accept-flake-config --no-update-lock-file --no-write-lock-file -c node --expose-internals -e '
             const a = require(process.argv[1]);
             for (const id of [
               "internal/modules/esm/loader",
@@ -313,6 +400,14 @@ jobs:
             exit 1
           fi
 
+      - name: Build the ARM64 on-demand bundles
+        run: |
+          set -euo pipefail
+          nix build \
+            .#packages.aarch64-linux.dshBundleCodex \
+            .#packages.aarch64-linux.dshBundleClaudeCode \
+            --no-link --accept-flake-config --no-update-lock-file --no-write-lock-file
+
       - name: Push the ARM64 runtime package to Cachix
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
@@ -323,6 +418,7 @@ jobs:
 
   aarch64-eval:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

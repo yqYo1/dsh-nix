@@ -15,11 +15,16 @@ nix flake check
 nix flake check ./tests
 
 # Real Home Manager activation regression (three generations).
-scripts/hm-activation-contract.sh
+tests/hm-activation-contract.sh
 
 # Host-level Home Manager E2E (real activation, profile install, dsh boot and
 # the upstream built-dsh e2e suite).
 nix develop ./tests -c bash scripts/hm-e2e.sh
+
+# CI split: the HM activation/base checks run once in `hm-host` with
+# DSH_HM_E2E_SKIP_UPSTREAM=1; the upstream suite runs in four independent
+# shards via DSH_E2E_SHARD and DSH_E2E_SHARD_COUNT, using
+# scripts/run-upstream-ci.sh.
 ```
 
 Local flake checks read Git-tracked files only. `scripts/test.sh` rejects
@@ -67,3 +72,8 @@ dev output; the installed package view is used for the CLI under test. A Node
 shim at the suite's expected `apps/cli/lib/bin.js` path forwards each
 invocation to the activated `dsh`. The run realises the full dev/test closure
 (roughly 2.5 GiB) and is therefore heavier than the other host checks.
+
+In CI, `hm-host` runs this script with `DSH_HM_E2E_SKIP_UPSTREAM=1`; the
+four `hm-e2e-shard` jobs use `scripts/run-upstream-ci.sh` with the production
+`.#packages.<system>.dsh` executable and the dev test tree. The shard jobs do
+not rebuild the HM generation.

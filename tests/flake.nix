@@ -85,6 +85,29 @@
         // testChecks
       );
 
+      packages = forAllSystems (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          dshPackage = dsh-nix.packages.${system}.dsh;
+          checkProfile = pkgs.callPackage (dsh-nix.outPath + "/scripts/check-profile.nix") { };
+        in
+        {
+          negative-profile-regression-duplicate =
+            (import ./profile-regression.nix { inherit pkgs; }).duplicateArtifact;
+          negative-user-npm-missing =
+            (import ./user-npm.nix {
+              inherit pkgs dshPackage;
+              checker = "${checkProfile}/bin/check-profile.mjs";
+            }).negativeMissingArtifact;
+          negative-user-npm-collision =
+            (import ./user-npm.nix {
+              inherit pkgs dshPackage;
+              checker = "${checkProfile}/bin/check-profile.mjs";
+            }).negativeCollisionArtifact;
+        }
+      );
+
       devShells = forAllSystems (
         system:
         let

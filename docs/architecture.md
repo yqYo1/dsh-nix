@@ -42,9 +42,11 @@
   small dsh profile-template metadata. The runtime wrapper and
   installation-backed dsh profile composition both use `dsh.out`.
 
-The runtime wrapper uses Node with `--expose-internals` for the HMR service
-and prefixes a private pnpm 11 for `dsh plugin` child processes. The pnpm-deps
-fixed-output derivation uses the locked channel's `fetchPnpmDeps`
+The runtime wrapper uses Node and prefixes a private pnpm 11 for `dsh plugin`
+child processes. When the patched addon is present, the wrapper invokes Node
+directly; when it is absent, the wrapper adds `--expose-internals` and the
+compat preload. The `profileMeta` generation always uses the compat preload.
+The pnpm-deps fixed-output derivation uses the locked channel's `fetchPnpmDeps`
 implementation; a nixpkgs update can change that implementation and therefore
 requires revalidating the FOD hash.
 
