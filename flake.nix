@@ -5,8 +5,12 @@
     extra-substituters = [
       "https://yqyo1.cachix.org"
     ];
+    # The cache proxies the nix-community and devenv caches, so Cachix
+    # advertises their keys too.
     extra-trusted-public-keys = [
       "yqyo1.cachix.org-1:8v2GAv9lm0AURGOHo92N4+lgAhVE0+v8ou3DFT7hDEg="
+      "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
+      "devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw="
     ];
   };
 
