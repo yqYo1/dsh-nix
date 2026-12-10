@@ -133,6 +133,31 @@ jobs:
               approved_runs="${approved_runs}${run_id} "
             done
 
+            # After a force-push, the old check runs remain visible for a
+            # short time.  Do not evaluate them as if they belonged to the
+            # new head.  Wait until the PR and a pull_request run point at
+            # this head, and until at least one check run exists for it.
+            pr_head=$(gh pr view "$pr" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)
+            if [ "$pr_head" != "$head" ]; then
+              echo "waiting for PR #${pr} to point at ${head}"
+              sleep 10
+              continue
+            fi
+            if ! printf '%s' "$runs" | jq -e --arg sha "$head" \
+              'any(.[]; .headSha == $sha)' >/dev/null; then
+              echo "waiting for the pull_request run for ${head}"
+              sleep 10
+              continue
+            fi
+            head_check_count=$(gh api \
+              "repos/${GITHUB_REPOSITORY}/commits/${head}/check-runs?per_page=100" \
+              --jq '.check_runs | length' 2>/dev/null || echo 0)
+            if [ "${head_check_count:-0}" -eq 0 ]; then
+              echo "waiting for check runs for ${head}"
+              sleep 10
+              continue
+            fi
+
             checks=$(gh pr checks "$pr" --repo "$GITHUB_REPOSITORY" --required --json name,state 2>/dev/null || true)
             if [ -n "$checks" ] && printf '%s' "$checks" | jq -e \
               'length > 0 and all(.[]; .state == "SUCCESS" or .state == "SKIPPED" or .state == "NEUTRAL")' >/dev/null; then
