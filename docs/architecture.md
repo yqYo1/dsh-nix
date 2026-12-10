@@ -29,7 +29,7 @@
 
 ## Nix package layout
 
-`pkgs/dsh.nix` defines three related derivations:
+`pkgs/dsh/` defines three related derivations:
 
 - `dsh-build` is the build-time derivation. Its `out` output installs the
   pnpm development closure, builds the workspace with TypeScript and

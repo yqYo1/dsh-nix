@@ -29,7 +29,7 @@ else
 	git config commit.gpgsign true
 fi
 git checkout -b "$TMP_BRANCH"
-git add flake.nix flake.lock tests/flake.lock pkgs/dsh.nix lib/official-bundles.json README.md
+git add flake.nix flake.lock tests/flake.lock pkgs/dsh lib/official-bundles.json README.md
 if git diff --cached --quiet; then
 	echo "no updater changes to commit" >&2
 	exit 1

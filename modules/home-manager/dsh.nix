@@ -63,7 +63,7 @@ in
           if fetcher == null then
             throw "programs.dsh: buildPkgsFor must provide the pinned fetchPnpmDeps support"
           else
-            buildPkgs.callPackage ../../pkgs/dsh.nix {
+            buildPkgs.callPackage ../../pkgs/dsh {
               src = dshSrc;
               fetchPnpmDeps = fetcher;
             };

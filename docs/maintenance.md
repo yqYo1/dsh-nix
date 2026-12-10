@@ -8,7 +8,7 @@ version, then runs the package build, root/tests flake checks and host Home
 Manager E2E.
 
 The updater owns and may modify exactly these paths: `flake.nix`,
-`flake.lock`, `tests/flake.lock`, `pkgs/dsh.nix`,
+`flake.lock`, `tests/flake.lock`, `pkgs/dsh/`,
 `lib/official-bundles.json`, and `README.md`. `modules/`, `lib/` other than the
 generated catalog, profiles, and `tests/flake.nix` are never edited. Any other
 tracked change aborts the run. Build evidence stays outside the repository.

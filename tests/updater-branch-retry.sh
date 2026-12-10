@@ -18,7 +18,7 @@ git init --bare -q "$remote"
 git init -q -b main "$seed"
 git -C "$seed" config user.name test
 git -C "$seed" config user.email test@example.invalid
-for file in flake.nix flake.lock tests/flake.lock pkgs/dsh.nix lib/official-bundles.json README.md; do
+for file in flake.nix flake.lock tests/flake.lock pkgs/dsh/default.nix lib/official-bundles.json README.md; do
 	mkdir -p "$seed/$(dirname "$file")"
 	printf 'base\n' >"$seed/$file"
 done

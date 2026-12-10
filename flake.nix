@@ -103,7 +103,7 @@
         in
         {
           inherit patchedAddon;
-          dsh = final.callPackage ./pkgs/dsh.nix {
+          dsh = final.callPackage ./pkgs/dsh {
             src = dsh;
             fetchPnpmDeps = fetchPnpmDepsFor final.stdenv.hostPlatform.system;
             inherit patchedAddon;
@@ -150,7 +150,7 @@
         let
           pkgs = nixpkgs.legacyPackages.${system};
           patchedAddon = pkgs.callPackage ./pkgs/node-addon-require-builtin.nix { };
-          dshPackage = pkgs.callPackage ./pkgs/dsh.nix {
+          dshPackage = pkgs.callPackage ./pkgs/dsh {
             src = dsh;
             fetchPnpmDeps = fetchPnpmDepsFor system;
             inherit patchedAddon;
@@ -204,7 +204,7 @@
             pkgs.runCommand "dsh-version-consistency-check"
               {
                 nativeBuildInputs = [ pkgs.gnugrep ];
-                package = ./pkgs/dsh.nix;
+                package = ./pkgs/dsh/default.nix;
                 rootFlake = ./flake.nix;
                 readme = ./README.md;
               }

@@ -55,8 +55,8 @@ jobs:
       - name: Retag the pinned dsh version
         run: |
           set -euo pipefail
-          version=$(sed -n 's/^[[:space:]]*version = "\([^"]*\)";/\1/p' pkgs/dsh.nix | head -n1)
-          test -n "$version" || { echo "dsh version not found in pkgs/dsh.nix" >&2; exit 1; }
+          version=$(sed -n 's/^[[:space:]]*version = "\([^"]*\)";/\1/p' pkgs/dsh/default.nix | head -n1)
+          test -n "$version" || { echo "dsh version not found in pkgs/dsh/default.nix" >&2; exit 1; }
           tag="dsh-$version"
           git config user.name "$DSH_TAG_SIGNER_NAME"
           git config user.email "$DSH_TAG_SIGNER_EMAIL"

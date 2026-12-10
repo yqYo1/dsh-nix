@@ -55,12 +55,12 @@ PY_README
 set_version() {
 	python3 - "$1" <<'PY_VERSION'
 import pathlib, re, sys
-path = pathlib.Path("pkgs/dsh.nix")
+path = pathlib.Path("pkgs/dsh/default.nix")
 text = path.read_text()
 version = sys.argv[1]
 updated, count = re.subn(r'(?m)^(\s*version = ")[^"]*(";)', lambda m: m.group(1) + version + m.group(2), text, count=1)
 if count != 1:
-    raise SystemExit("pkgs/dsh.nix: expected exactly one version assignment")
+    raise SystemExit("pkgs/dsh/default.nix: expected exactly one version assignment")
 path.write_text(updated)
 PY_VERSION
 }
@@ -68,14 +68,14 @@ PY_VERSION
 set_hash() {
 	python3 - "$1" "$2" <<'PY_HASH'
 import pathlib, re, sys
-path = pathlib.Path("pkgs/dsh.nix")
+path = pathlib.Path("pkgs/dsh/pnpm-deps.nix")
 text = path.read_text()
 system, value = sys.argv[1], sys.argv[2]
 arch = "x86_64" if system == "x86_64-linux" else "aarch64"
 pattern = rf'(?m)^(\s*{re.escape(arch)} = ")[^"]*(";)$'
 updated, count = re.subn(pattern, lambda m: m.group(1) + value + m.group(2), text, count=1)
 if count != 1:
-    raise SystemExit(f"pkgs/dsh.nix: could not locate {system} pnpm hash")
+    raise SystemExit(f"pkgs/dsh/pnpm-deps.nix: could not locate {system} pnpm hash")
 path.write_text(updated)
 PY_HASH
 }
@@ -120,7 +120,7 @@ if [[ $CURRENT_TAG != dsh-v* ]]; then
 	# A rev pin carries the package version, not the tag.  Reconstruct the
 	# version tag so the updater can still choose the next release, never the
 	# latest release.
-	CURRENT_VERSION=$(sed -n 's/^[[:space:]]*version = "\([^"]*\)";/\1/p' pkgs/dsh.nix | head -1)
+	CURRENT_VERSION=$(sed -n 's/^[[:space:]]*version = "\([^"]*\)";/\1/p' pkgs/dsh/default.nix | head -1)
 	CURRENT_TAG="dsh-v${CURRENT_VERSION}"
 fi
 echo "current pin: ${CURRENT_REF} (ordering tag: ${CURRENT_TAG})"
@@ -210,7 +210,7 @@ check_owner_paths() {
 	while IFS= read -r -d "" entry; do
 		path=${entry:3}
 		case "$path" in
-		flake.nix | flake.lock | tests/flake.lock | pkgs/dsh.nix | lib/official-bundles.json | README.md) ;;
+		flake.nix | flake.lock | tests/flake.lock | pkgs/dsh/* | lib/official-bundles.json | README.md) ;;
 		*) STRAY="${STRAY}${path}"$'\n' ;;
 		esac
 	done < <(git status --porcelain=v1 -z)
@@ -293,7 +293,7 @@ TMPDIR="$HM_E2E_TMP" DSH_HM_E2E_ARTIFACT_DIR="$HM_E2E_TMP/dsh-hm-host-e2e" \
 	nix develop ./tests --no-update-lock-file --no-write-lock-file -c bash scripts/hm-e2e.sh
 echo "hm host e2e evidence: $HM_E2E_TMP/dsh-hm-host-e2e"
 
-if [ -n "$(git status --porcelain -- flake.nix flake.lock tests/flake.lock pkgs/dsh.nix lib/official-bundles.json README.md)" ]; then
+if [ -n "$(git status --porcelain -- flake.nix flake.lock tests/flake.lock pkgs/dsh lib/official-bundles.json README.md)" ]; then
 	emit changed true
 else
 	emit changed false

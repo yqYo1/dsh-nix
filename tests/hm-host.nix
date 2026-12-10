@@ -14,7 +14,7 @@ let
   hmLib = import (hmPath + "/lib") { inherit lib; };
   profilesLib = import ../lib/profiles.nix { inherit lib; };
   patchedAddon = pkgs.callPackage ../pkgs/node-addon-require-builtin.nix { };
-  dshPackage = pkgs.callPackage ../pkgs/dsh.nix {
+  dshPackage = pkgs.callPackage ../pkgs/dsh {
     src = dshSrc;
     inherit patchedAddon;
   };
