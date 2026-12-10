@@ -104,12 +104,12 @@ discover_hash() {
 	fi
 	echo "pnpm hash for ${system}: ${got}"
 	set_hash "$system" "$got"
-	nix build --no-link --accept-flake-config --no-update-lock-file --no-write-lock-file \
-		".#packages.${SYSTEM}.dsh.passthru.pnpmDepsCross.${arch}" -L >/dev/null 2>"$log" || {
+	if ! nix build --no-link --accept-flake-config --no-update-lock-file --no-write-lock-file \
+		".#packages.${SYSTEM}.dsh.passthru.pnpmDepsCross.${arch}" -L >/dev/null 2>"$log"; then
 		cat "$log" >&2
 		echo "update-dsh.sh: cross pnpm deps verification failed for ${system}" >&2
 		return 1
-	}
+	fi
 }
 
 # Current pin, rev-form or tag-form.
