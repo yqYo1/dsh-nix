@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Run the upstream dsh e2e targets that exercise the built CLI against the
-# Home Manager-installed dsh.
+# requested dsh executable. CI shards pass the production package output;
+# local hm-e2e.sh may pass the Home-Manager-installed executable.
 #
 # No test source is vendored here.  The complete upstream apps/cli/tests tree
 # is copied from the pinned dsh dev output at run time, and TARGETS selects the
 # files that execute the built dsh CLI.  A Node shim at the path the upstream
-# suite expects forwards every invocation to the activated dsh.
+# suite expects forwards every invocation to the requested executable.
+# E2e-specific agent rules live in tests/upstream-dsh-e2e/AGENTS.md.
 set -euo pipefail
 
 dsh_bin=${1:?usage: run-upstream-dsh-e2e.sh <dsh-bin> <dev-output> <work-dir> <node-bin>}

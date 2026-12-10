@@ -63,17 +63,19 @@ profile checks above. The real headless runner path is covered by the separate
 
 `scripts/hm-e2e.sh` runs the upstream `apps/cli/tests` files selected by
 `tests/upstream-dsh-e2e/TARGETS` against the `dsh` executable installed by
-Home Manager. The test tree is copied from the pinned dsh dev output at run
-time; no test source is vendored in this repository. Content changes in
-already-listed files are followed automatically, but a new or renamed upstream
-`*.e2e.ts` file fails until it is classified in `TARGETS` or `UNPORTED`.
-Test-only dependencies, fixtures, and test-support packages come from the dsh
-dev output; the installed package view is used for the CLI under test. A Node
-shim at the suite's expected `apps/cli/lib/bin.js` path forwards each
-invocation to the activated `dsh`. The run realises the full dev/test closure
-(roughly 2.5 GiB) and is therefore heavier than the other host checks.
+Home Manager in a local run. The test tree is copied from the pinned dsh dev
+output at run time; no test source is vendored in this repository. Content
+changes in already-listed files are followed automatically, but a new or
+renamed upstream `*.e2e.ts` file fails until it is classified in `TARGETS` or
+`UNPORTED`. Test-only dependencies, fixtures, and test-support packages come
+from the dsh dev output; the installed package view is used for the local CLI
+under test. A Node shim at the suite's expected `apps/cli/lib/bin.js` path
+forwards each invocation to the activated `dsh`. The run realises the full
+dev/test closure (roughly 2.5 GiB) and is therefore heavier than the other host
+checks.
 
-In CI, `hm-host` runs this script with `DSH_HM_E2E_SKIP_UPSTREAM=1`; the
-four `hm-e2e-shard` jobs use `scripts/run-upstream-ci.sh` with the production
-`.#packages.<system>.dsh` executable and the dev test tree. The shard jobs do
-not rebuild the HM generation.
+In CI, `hm-host` runs this script with `DSH_HM_E2E_SKIP_UPSTREAM=1`; the four
+`hm-e2e-shard` jobs use `scripts/run-upstream-ci.sh` with the production
+`.#packages.<system>.dsh` executable and the dev test tree. The production
+package is the e2e subject in CI; HM activation is covered separately by
+`hm-host`. The shard jobs do not rebuild the HM generation.

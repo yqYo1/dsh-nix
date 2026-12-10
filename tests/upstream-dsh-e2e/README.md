@@ -3,9 +3,12 @@
 `TARGETS` lists the upstream `apps/cli/tests` files that execute the built dsh
 CLI. The files are not stored in this repository: `scripts/run-upstream-dsh-e2e.sh`
 copies the complete upstream test tree from the pinned dsh dev output and runs
-the selected files, one at a time, against the Home Manager-installed
-executable. Test-only fixtures and test-support packages come from the dev
-output; the installed package view remains authoritative for the CLI itself.
+the selected files, one at a time, against the requested dsh executable. CI's
+`hm-e2e-shard` jobs pass the production package output
+`.#packages.<system>.dsh`; local `scripts/hm-e2e.sh` can pass the
+Home-Manager-installed executable instead. Test-only fixtures and test-support
+packages come from the dev output; the executable passed on the command line is
+authoritative for the CLI itself.
 
 `UNPORTED` records the audited upstream e2e files that do not execute the built
 CLI through `apps/cli/lib/bin.js` (source execution, in-process composition,
