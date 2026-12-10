@@ -214,6 +214,27 @@ in
         touch "$out"
       '';
 
+  # Regression test for the updater branch reuse path: an existing remote
+  # automation branch plus a dirty worktree must transplant only the bump
+  # commit and preserve the remote change.  The helper is shared with the
+  # workflow, so this test exercises the real implementation.
+  updater-branch-retry =
+    pkgs.runCommand "dsh-updater-branch-retry-check"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.coreutils
+          pkgs.git
+          pkgs.gnugrep
+        ];
+        test = rootSrc + "/tests/updater-branch-retry.sh";
+        helper = rootSrc + "/scripts/prepare-updater-branch.sh";
+      }
+      ''
+        bash "$test" "$helper"
+        touch "$out"
+      '';
+
   # Every plugin package named by a shipped bundle's rows must exist in
   # the built installation: that is what lets a profile row (or the
   # bundle itself) resolve the name without Nix packaging.  Guards the
