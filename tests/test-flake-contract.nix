@@ -30,7 +30,7 @@ let
     "profile-boot-experimental"
     "profile-boot-headless"
     "profile-boot-web"
-    "profile-boot-web-nobase"
+    "profile-boot-web-missing-provider"
     "profile-cli-help"
     "profile-cli-web"
     "profile-nix-plugin"
