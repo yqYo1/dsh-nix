@@ -4,6 +4,7 @@ set -euo pipefail
 UPSTREAM_REPO="deepseek-ai/deepseek-harness"
 TAG=""
 PATTERN="dsh-v*"
+PREPARE_ONLY=0
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--tag)
@@ -13,6 +14,10 @@ while [ $# -gt 0 ]; do
 	--pattern)
 		PATTERN="${2:?--pattern needs a value}"
 		shift 2
+		;;
+	--prepare-only)
+		PREPARE_ONLY=1
+		shift
 		;;
 	*)
 		echo "update-dsh.sh: unknown argument: $1" >&2
@@ -223,6 +228,27 @@ check_owner_paths() {
 
 # Fail fast before the expensive build.
 check_owner_paths
+
+if [ "$PREPARE_ONLY" -eq 1 ]; then
+	# The release-monitoring workflow owns branch/PR creation, not merge
+	# readiness.  Produce only the deterministic, automatable changes here:
+	# the tag input and locks are already updated, and the version strings and
+	# formatting follow.  Package hashes, the generated bundle catalog, flake
+	# checks, and the host E2E run on the resulting pull request instead.
+	set_version "$VERSION"
+	set_readme_version "$VERSION"
+	nix fmt >/dev/null
+	check_owner_paths
+	if [ -n "$(git status --porcelain -- flake.nix flake.lock tests/flake.lock pkgs/dsh.nix lib/official-bundles.json README.md)" ]; then
+		emit changed true
+	else
+		emit changed false
+	fi
+	emit tag "$TAG"
+	emit sha "$SHA"
+	emit version "$VERSION"
+	exit 0
+fi
 
 case "$(uname -m)" in
 x86_64) SYSTEM="x86_64-linux" ;;
