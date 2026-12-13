@@ -88,7 +88,7 @@ jobs:
           DSH_TAG_INPUT: ${{ inputs.dsh_tag }}
         run: |
           set -euo pipefail
-          ARGS=(--prepare-only)
+          ARGS=()
           if [ -n "${DSH_TAG_INPUT}" ]; then
             ARGS+=(--tag "${DSH_TAG_INPUT}")
           fi

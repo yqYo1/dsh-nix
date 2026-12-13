@@ -3,17 +3,15 @@
 ## update-dsh.sh
 
 Retargets the root `dsh` flake input to a released `dsh-v*` tag and re-locks the
-root and tests subflakes. It has two modes:
+root and tests subflakes. It then updates the package and README version
+strings and runs the repository formatter.
 
-- The default full-gate mode verifies the locked commit and evaluated package
-  version, then runs the package build, root/tests flake checks, and host Home
-  Manager E2E.
-- `--prepare-only` makes only the deterministic changes: the tag input, both
-  locks, the package/README version strings, and formatting. It deliberately
-  skips pnpm hash discovery, package builds, bundle-catalog generation, flake
-  checks, and host E2E. The release-monitoring workflow uses this mode so a
-  draft pull request and working branch are created even when the resulting
-  package or tests need follow-up work.
+The updater deliberately stops after these deterministic changes. It does not
+run a package build, pnpm hash discovery, bundle-catalog generation, flake
+checks, or host E2E; those belong to the flake checks and the draft pull
+request's CI. The release-monitoring workflow opens a draft PR immediately so
+the branch and PR workflow exist even when the new release needs follow-up
+package work.
 
 The updater owns and may modify exactly these paths: `flake.nix`,
 `flake.lock`, `tests/flake.lock`, `pkgs/dsh.nix`,
@@ -24,20 +22,18 @@ tracked change aborts the run. Build evidence stays outside the repository.
 Usage:
 
 ```sh
-scripts/update-dsh.sh [--tag TAG] [--pattern 'dsh-v*'] [--prepare-only]
+scripts/update-dsh.sh [--tag TAG] [--pattern 'dsh-v*']
 ```
 
 It emits `tag`, `sha`, `version` and `changed` KEY=VALUE lines to
-`GITHUB_OUTPUT` when that file exists. In `--prepare-only` mode, exit 0 means
-the automated changes were prepared or the pin was already current; non-zero
-means preparation itself failed. In the default mode, non-zero also means a
-gate failed. The release-monitoring workflow intentionally does not wait for
-the full gates before opening its Draft PR; CI on that PR reports the remaining
-work.
+`GITHUB_OUTPUT` when that file exists. Exit 0 means the automated changes were
+prepared or the pin was already current; non-zero means preparation itself
+failed.
 
-Commits created by automation from this result are signed with the repository's
-CI SSH key (`DSH_TAG_SIGNING_KEY`). Automation must fail closed if the key is
-not configured; never invent keys or bypass protection.
+Verification is performed by the repository's flake checks and CI, not by this
+script. Commits created by automation are signed with the repository's CI SSH
+key (`DSH_TAG_SIGNING_KEY`); automation fails closed if the key is not
+configured.
 
 ## check-profile
 
