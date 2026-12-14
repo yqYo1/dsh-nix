@@ -19,7 +19,6 @@ Run the narrowest relevant check first, then the repository gates:
 ```sh
 nix fmt
 nix flake check
-nix flake check ./tests
 bash scripts/test.sh
 ```
 

@@ -1,18 +1,18 @@
 # Testing dsh-nix
 
-The test harness is split into two flakes:
-
-- **Root flake**: non-test checks only — `treefmt` and `version-consistency`.
-- **`tests/` flake**: test-only checks, plus the pinned Home Manager harness.
+The root flake is the single check entry point. It uses a flake-parts
+`tests` partition backed by the `tests/` subflake, so `nix flake check` runs
+both the production checks (`treefmt`, `version-consistency`) and the
+test/profile/Home Manager checks. The `tests/` flake is also an input-only
+subflake: its lock may contain test-only dependencies, but those dependencies
+are not propagated into the root `flake.lock`.
 
 ## Commands
 
 ```sh
-# Formatting and version consistency.
+# Formatting, version consistency, profile/bundle/module checks, and the
+# pinned Home Manager harness.
 nix flake check
-
-# Profile, bundle, module and pinned Home Manager checks.
-nix flake check ./tests
 
 # Real Home Manager activation regression (three generations).
 tests/hm-activation-contract.sh
@@ -28,7 +28,8 @@ nix develop ./tests -c bash scripts/hm-e2e.sh
 ```
 
 Local flake checks read Git-tracked files only. `scripts/test.sh` rejects
-untracked, non-ignored files before running the two flake checks.
+untracked, non-ignored files before running the root flake check and the
+negative-profile checks.
 
 ## Test files
 

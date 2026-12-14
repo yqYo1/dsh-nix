@@ -108,6 +108,7 @@ let
         "dsh-nix"
         "home-manager"
         "nixpkgs"
+        "treefmt-nix"
       ]
     then
       fail "tests flake.lock root inputs must be exactly {dsh-nix, home-manager, nixpkgs}; got: ${builtins.toJSON (builtins.attrNames testsRootInputs)}"
@@ -185,9 +186,10 @@ let
     else
       fail "parent flake has no checks.${system}"
   );
+  expectedRootChecks = builtins.sort builtins.lessThan (rootChecks ++ testsCheckNames);
   c14 =
-    if parentCheckNames != rootChecks then
-      fail "parent checks.${system} must be exactly the non-test checks ${builtins.toJSON rootChecks}; got: ${builtins.toJSON parentCheckNames}"
+    if parentCheckNames != expectedRootChecks then
+      fail "parent checks.${system} must be exactly ${builtins.toJSON expectedRootChecks}; got: ${builtins.toJSON parentCheckNames}"
     else
       true;
   expectedTestsChecks = builtins.sort builtins.lessThan (
