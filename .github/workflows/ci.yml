@@ -446,6 +446,13 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
 
+      - name: Realise the tests partition path for evaluation
+        run: |
+          set -euo pipefail
+          # flake-parts' extraInputsFlake path is not realised by
+          # `nix flake check --no-build`; put it in the store first.
+          nix store add-path tests >/dev/null
+
       - name: Evaluate aarch64-linux checks
         run: |
           set -euo pipefail
