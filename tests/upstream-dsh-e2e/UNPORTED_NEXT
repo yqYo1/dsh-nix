@@ -1,0 +1,2 @@
+# Upstream e2e files that are intentionally unported when they appear in a
+# future pin.  Entries absent from the current pin are warnings.

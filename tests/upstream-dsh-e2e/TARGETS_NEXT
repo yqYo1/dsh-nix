@@ -1,0 +1,2 @@
+# Targets to execute automatically when they appear in a future upstream pin.
+# Entries absent from the current pin are warnings; present entries join TARGETS.
