@@ -3,7 +3,7 @@
 Build [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) with Nix and manage profiles and Home Manager configuration declaratively.
 The DSH source is pinned as a flake input; the current package is `0.3.0-rc.2`.
 
-Supported systems are `x86_64-linux` and `aarch64-linux`. Darwin is not built or tested; the macOS-only CUA bundle remains a catalog entry, not a supported package platform.
+Supported systems are `x86_64-linux` and `aarch64-linux`. Darwin is not built or tested. The `cua-mcp` profile template is included in the catalog, but its Computer Use provider targets macOS and Windows; on Linux the profile starts without a provider.
 
 - **`pkgs.dsh`**: the CLI package, built from the pnpm monorepo.
 - **profile builder**: composes profiles from bundles, Nix packages, and plugin paths at build time.
