@@ -76,20 +76,25 @@ in
       {
         nativeBuildInputs = [
           pkgs.coreutils
-          pkgs.gnugrep
+          pkgs.diffutils
           pkgs.jq
+          pkgs.nodejs
         ];
         src = rootSrc;
-        names = builtins.toJSON (inBoxNames ++ onDemandBundles);
+        install = dshPackage;
       }
       ''
-        sed -n '/^### Official bundles$/,/^### Out-of-tree plugins/p' "$src/README.md" \
-          | grep -oE '@deepseek-ai/[A-Za-z0-9._/-]+' | sort -u > "$TMPDIR/readme.txt"
-        printf '%s\n' "$names" | jq -r '.[]' | sort -u > "$TMPDIR/catalog.txt"
-        if ! diff -u "$TMPDIR/catalog.txt" "$TMPDIR/readme.txt"; then
-          echo "readme-catalog: README and lib/official-bundles.nix disagree" >&2
-          exit 1
-        fi
+        mkdir -p "$TMPDIR/repo"
+        cp -a "$src/scripts" "$src/lib" "$src/README.md" "$TMPDIR/repo/"
+        chmod -R u+w "$TMPDIR/repo"
+        node --experimental-strip-types "$TMPDIR/repo/scripts/generate-official-bundles.ts" "$install" \
+          > "$TMPDIR/failure.log" 2>&1 || { cat "$TMPDIR/failure.log" >&2; exit 1; }
+        jq -S . "$src/lib/official-bundles.json" > "$TMPDIR/source.json"
+        jq -S . "$TMPDIR/repo/lib/official-bundles.json" > "$TMPDIR/generated.json"
+        diff -u "$TMPDIR/source.json" "$TMPDIR/generated.json" \
+          || { echo "readme-catalog: lib/official-bundles.json is not generated" >&2; exit 1; }
+        diff -u "$src/README.md" "$TMPDIR/repo/README.md" \
+          || { echo "readme-catalog: README official bundle section is not generated" >&2; exit 1; }
         touch "$out"
       '';
 

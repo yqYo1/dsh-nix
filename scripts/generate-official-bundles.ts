@@ -70,13 +70,7 @@ const lines = [
     " (upstream `PROFILE_TEMPLATES`, read through `dsh.profileMeta`):",
   ...templateBundles.map((bundle) => `  - \`${bundle}\``),
   "- **optional bundles** (upstream `OPTIONAL_BUNDLES`, shipped switched off):",
-  ...catalog.optional.map(
-    (bundle) =>
-      `  - \`${bundle}\`` +
-      (bundle === "@deepseek-ai/dsh-cua-bundle"
-        ? ' (macOS only; upstream declares `platforms: ["darwin"]`)'
-        : ""),
-  ),
+  ...catalog.optional.map((bundle) => `  - \`${bundle}\``),
   "- **on-demand official bundles** (not installation dependencies; the pinned dsh source builds each bundle as a separate Nix package and the profile links that package root, provider binaries included — no npm fetch, version pin, lockfile, or store hash is maintained):",
   ...catalog.onDemand.map((bundle) => `  - \`${bundle}\``),
 ];

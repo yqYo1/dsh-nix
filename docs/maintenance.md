@@ -35,6 +35,13 @@ script. Commits created by automation are signed with the repository's CI SSH
 key (`DSH_TAG_SIGNING_KEY`); automation fails closed if the key is not
 configured.
 
+When a dsh release changes the official bundle catalog, regenerate the JSON and
+README section from the built package before completing the update PR:
+
+```sh
+node --experimental-strip-types scripts/generate-official-bundles.ts "$(nix path-info .#packages.x86_64-linux.dsh)"
+```
+
 ## check-profile
 
 `scripts/check-profile.ts` calls the installed launcher's public
