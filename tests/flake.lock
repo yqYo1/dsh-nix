@@ -3,16 +3,16 @@
     "dsh": {
       "flake": false,
       "locked": {
-        "lastModified": 1797070680,
-        "narHash": "sha256-rnnupkXtDKgaWjxjSCIcZH3srQoZPDemGl275oM/Z3w=",
+        "lastModified": 1797232665,
+        "narHash": "sha256-0c8NkpQYQ64CLh2zvP/I0w2QIeQYqSPijsOxE52qMNI=",
         "owner": "deepseek-ai",
         "repo": "deepseek-harness",
-        "rev": "bb6cdc38265d7e445b9ae6e18ff025cc918a9b87",
+        "rev": "3c8592f5417a5cb74e52832ac656260f3a3b58ee",
         "type": "github"
       },
       "original": {
         "owner": "deepseek-ai",
-        "ref": "dsh-v0.3.0-rc.1",
+        "ref": "dsh-v0.3.0-rc.2",
         "repo": "deepseek-harness",
         "type": "github"
       }
