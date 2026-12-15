@@ -45,9 +45,8 @@ The official installable plugin set is the catalog maintained in `lib/official-b
   - `@deepseek-ai/dsh-sdk-app`
   - `@deepseek-ai/dsh-sdk-preset`
   - `@deepseek-ai/dsh-sdk-minimal`
-- **optional bundles** (upstream `OPTIONAL_BUNDLES`, shipped switched off):
-  - `@deepseek-ai/dsh-cua-bundle` (macOS only; upstream declares `platforms: ["darwin"]`)
   - `@deepseek-ai/dsh-cua-mcp`
+- **optional bundles** (upstream `OPTIONAL_BUNDLES`, shipped switched off):
   - `@deepseek-ai/dsh-timeline`
   - `@deepseek-ai/dsh-office-frame-forwarding-bundle`
   - `@deepseek-ai/dsh-experimental-session-search`
