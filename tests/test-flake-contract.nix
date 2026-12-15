@@ -49,6 +49,7 @@ let
     "runtime-core-clean"
     "runtime-no-compat-preload"
     "updater-branch-retry"
+    "upstream-e2e-manifest"
   ];
 
   fail = msg: throw "test-flake-contract: ${msg}";

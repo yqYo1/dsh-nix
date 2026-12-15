@@ -15,10 +15,11 @@ dev_root=${2:?missing dev output}
 work=${3:?missing work directory}
 node_bin=${4:?missing node binary}
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-targets_file="$repo_root/tests/upstream-dsh-e2e/TARGETS"
-unported_file="$repo_root/tests/upstream-dsh-e2e/UNPORTED"
-next_targets_file="$repo_root/tests/upstream-dsh-e2e/TARGETS_NEXT"
-next_unported_file="$repo_root/tests/upstream-dsh-e2e/UNPORTED_NEXT"
+manifest_dir=${DSH_E2E_MANIFEST_DIR:-"$repo_root/tests/upstream-dsh-e2e"}
+targets_file="$manifest_dir/TARGETS"
+unported_file="$manifest_dir/UNPORTED"
+next_targets_file="$manifest_dir/TARGETS_NEXT"
+next_unported_file="$manifest_dir/UNPORTED_NEXT"
 
 test -x "$dsh_bin" || {
 	echo "upstream dsh e2e: dsh binary is not executable: $dsh_bin" >&2
@@ -150,6 +151,9 @@ expected_count=$((${#targets[@]} + ${#unported[@]}))
 if [ "$upstream_count" -ne "$expected_count" ]; then
 	echo "upstream dsh e2e: classified $expected_count files but found $upstream_count upstream e2e files" >&2
 	exit 2
+fi
+if [ "${DSH_E2E_MANIFEST_ONLY:-0}" = 1 ]; then
+	exit 0
 fi
 
 shard=${DSH_E2E_SHARD:-0}
