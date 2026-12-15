@@ -30,3 +30,5 @@ web-agent-presets.e2e.ts
 web-auth.e2e.ts
 # CUA requires the macOS/Windows Computer Use runtime; the Linux suite cannot execute it.
 profiles/cua-mcp/cua-mcp.expected.e2e.ts
+# dsh 0.3 asserts the packaged dsh-doc skill path against the checkout; the installed Nix package resolves it from the store.
+profiles/sdk/keyless-smoke.e2e.ts

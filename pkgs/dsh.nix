@@ -15,7 +15,7 @@
 }:
 
 let
-  version = "0.2.2-rc.5";
+  version = "0.3.0-rc.1";
   # The dsh client build embeds the source commit into client artifacts by
   # shelling out to `git rev-parse HEAD`.  The nix
   # build is a gitless tarball with no `git` in the environment, so we feed
@@ -47,8 +47,8 @@ let
     );
 
   pnpmDepsHashes = {
-    x86_64 = "sha256-DAhLDKA85kb9bby+Qdh0WZpgRqfaG9W0VxlRABAmJI4=";
-    aarch64 = "sha256-DAhLDKA85kb9bby+Qdh0WZpgRqfaG9W0VxlRABAmJI4=";
+    x86_64 = "sha256-UPg+i9B2R1of4Ulrv2jbmou/WH9N9P/L9ItynbZYPWE=";
+    aarch64 = "sha256-UPg+i9B2R1of4Ulrv2jbmou/WH9N9P/L9ItynbZYPWE=";
   };
 
   pnpmDeps = pnpmDepsFor {
