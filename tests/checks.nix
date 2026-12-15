@@ -397,6 +397,32 @@ in
         touch "$out"
       '';
 
+  # The cua-mcp profile is a standalone template (it does not include
+  # dsh-base).  It must initialize from its template and expose its help on
+  # Linux even when no native Computer Use provider is available.
+  profile-template-cua-mcp =
+    pkgs.runCommand "dsh-profile-template-cua-mcp-check"
+      {
+        nativeBuildInputs = [
+          pkgs.coreutils
+          pkgs.jq
+        ];
+      }
+      ''
+        home="$TMPDIR/home"
+        mkdir -p "$home"
+        HOME="$home" DSH_HOME="$home" ${dshPackage}/bin/dsh --profile cua-mcp --help \
+          > "$TMPDIR/help.log" 2>&1 || { cat "$TMPDIR/help.log" >&2; exit 1; }
+        grep -q 'Serve DeepSeek Harness Computer Use' "$TMPDIR/help.log" \
+          || { cat "$TMPDIR/help.log" >&2; exit 1; }
+        jq -e '.dsh.profile.bundles == ["@deepseek-ai/dsh-cua-mcp"]' \
+          "$home/profiles/cua-mcp/package.json" >/dev/null \
+          || { echo "profile-template-cua-mcp: unexpected template bundles" >&2; exit 1; }
+        test -f "$home/profiles/cua-mcp/cordis.yml" \
+          || { echo "profile-template-cua-mcp: profile was not initialized" >&2; exit 1; }
+        touch "$out"
+      '';
+
   # Extending a template keeps its bundles and settings, appends the
   # declared extra bundle, and applies the user patch layer on top.
   profile-template-extension =

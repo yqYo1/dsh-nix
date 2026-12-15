@@ -40,6 +40,7 @@ let
     "profile-runner-no-network"
     "profile-runner-success"
     "profile-template"
+    "profile-template-cua-mcp"
     "profile-template-extension"
     "profile-templates"
     "profile-user-npm"
