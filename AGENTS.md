@@ -64,6 +64,13 @@ Upstream built-dsh e2e has directory-specific rules in
 - Automation that is explicitly designed to merge may do so only after its
   defined checks pass. Other automation, including the dsh release updater,
   stops at a Draft PR or a review gate.
+- Treat `flake.lock` as CI-owned where automation exists. Manual `flake.lock`
+  updates are prohibited in principle: `update-flake-lock.yml` owns
+  `nixpkgs`, `systems`, and `treefmt-nix`, and `update-dsh.yml` owns `dsh`
+  plus the tests lock re-sync. Adding a new input may add only that input's
+  lock entry; do not refresh unrelated locked inputs. If an input cannot be
+  updated by CI, record the gap in `.agent-notes/problems.md` rather than
+  hand-editing unrelated entries.
 - Keep authorization boundaries in the workflow: do not add `--admin`, raw
   merge APIs, direct `main` pushes, or ruleset weakening.
 - Current workflow behavior and post-merge limitations belong in the workflow
