@@ -64,13 +64,8 @@ Upstream built-dsh e2e has directory-specific rules in
 - Automation that is explicitly designed to merge may do so only after its
   defined checks pass. Other automation, including the dsh release updater,
   stops at a Draft PR or a review gate.
-- Treat `flake.lock` as CI-owned where automation exists. Manual `flake.lock`
-  updates are prohibited in principle: `update-flake-lock.yml` owns
-  `nixpkgs`, `systems`, and `treefmt-nix`, and `update-dsh.yml` owns `dsh`
-  plus the tests lock re-sync. Adding a new input may add only that input's
-  lock entry; do not refresh unrelated locked inputs. If an input cannot be
-  updated by CI, record the gap in `.agent-notes/problems.md` rather than
-  hand-editing unrelated entries.
+- Treat `flake.lock` as CI-owned for input updates. Do not run `nix flake update` or otherwise manually refresh existing locked inputs as a normal workflow: `update-flake-lock.yml` owns `nixpkgs`, `systems`, and `treefmt-nix`, and `update-dsh.yml` owns `dsh` plus the tests lock re-sync. Adding a new input may add only that input's lock entry; do not refresh unrelated existing inputs. Rebasing onto main and resolving lock conflicts by taking main's current lock side are normal git workflow, not manual lock updates; preserve CI-owned lock updates when rebasing. If an input cannot be updated by CI, record the gap in `.agent-notes/problems.md` rather than hand-editing unrelated entries.
+- Before merging any PR, rebase it onto the current base branch, resolve conflicts without reverting CI-owned updates, and verify the rebased head and required checks. Do not merge a branch that is behind the base.
 - Keep authorization boundaries in the workflow: do not add `--admin`, raw
   merge APIs, direct `main` pushes, or ruleset weakening.
 - Current workflow behavior and post-merge limitations belong in the workflow
