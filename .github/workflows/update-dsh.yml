@@ -107,6 +107,7 @@ jobs:
           TAG="${BUMP_TAG}"
           SHA="${BUMP_SHA}"
           VER="${BUMP_VER}"
+          BRANCH="automation/bump-${TAG}"
           bash scripts/prepare-updater-branch.sh "$TAG" "$SHA" "$VER"
           existing=$(gh pr list --head "$BRANCH" --json number --jq '.[0].number // empty')
           if [ -n "$existing" ]; then
