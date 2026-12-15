@@ -39,31 +39,37 @@ The official installable plugin set is the catalog maintained in `lib/official-b
 
 - **bundles of the shipped profile templates** (upstream `PROFILE_TEMPLATES`, read through `dsh.profileMeta`):
   - `@deepseek-ai/dsh-base`
+  - `@deepseek-ai/dsh-acp-app`
   - `@deepseek-ai/dsh-web-app`
   - `@deepseek-ai/dsh-headless`
   - `@deepseek-ai/dsh-sdk-app`
+  - `@deepseek-ai/dsh-sdk-preset`
   - `@deepseek-ai/dsh-sdk-minimal`
-  - `@deepseek-ai/dsh-acp-app`
 - **optional bundles** (upstream `OPTIONAL_BUNDLES`, shipped switched off):
-  - `@deepseek-ai/dsh-personalized-recommendations`
   - `@deepseek-ai/dsh-cua-bundle` (macOS only; upstream declares `platforms: ["darwin"]`)
+  - `@deepseek-ai/dsh-cua-mcp`
+  - `@deepseek-ai/dsh-timeline`
+  - `@deepseek-ai/dsh-office-frame-forwarding-bundle`
   - `@deepseek-ai/dsh-experimental-session-search`
   - `@deepseek-ai/dsh-experimental-ralph-bundle`
   - `@deepseek-ai/dsh-experimental-terminal-bundle`
   - `@deepseek-ai/dsh-experimental-badge-skill-bundle`
   - `@deepseek-ai/dsh-experimental-session-titles-bundle`
   - `@deepseek-ai/dsh-experimental-voice-input-bundle`
+  - `@deepseek-ai/dsh-read-aloud-bundle`
   - `@deepseek-ai/dsh-experimental-cot-translation-bundle`
   - `@deepseek-ai/dsh-experimental-auto-review`
   - `@deepseek-ai/dsh-experimental-inspector-profile`
+  - `@deepseek-ai/dsh-experimental-liveshare`
   - `@deepseek-ai/dsh-experimental-plugin-market-bundle`
   - `@deepseek-ai/dsh-experimental-tool-worktree`
-  - `@deepseek-ai/dsh-experimental-liveshare`
   - `@deepseek-ai/dsh-experimental-forge-bundle`
-  - `@deepseek-ai/dsh-deepseek-chat-import`
+  - `@deepseek-ai/dsh-session-auto-resume`
+  - `@deepseek-ai/dsh-client-ui-connectors`
+  - `@deepseek-ai/dsh-client-ui-exec-host`
 - **on-demand official bundles** (not installation dependencies; the pinned dsh source builds each bundle as a separate Nix package and the profile links that package root, provider binaries included — no npm fetch, version pin, lockfile, or store hash is maintained):
-  - `@deepseek-ai/dsh-subagent-codex`
   - `@deepseek-ai/dsh-subagent-claude-code`
+  - `@deepseek-ai/dsh-subagent-codex`
 
 In-box dsh bundles are npm-installation dependencies, so their names resolve without any dsh profile link.
 On-demand bundles are catalog-only (not installation dependencies), so the separately packaged bundle root is linked into the dsh profile when named; without that link dsh would skip the bundle.

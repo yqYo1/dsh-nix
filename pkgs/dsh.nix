@@ -47,8 +47,8 @@ let
     );
 
   pnpmDepsHashes = {
-    x86_64 = "sha256-DAhLDKA85kb9bby+Qdh0WZpgRqfaG9W0VxlRABAmJI4=";
-    aarch64 = "sha256-DAhLDKA85kb9bby+Qdh0WZpgRqfaG9W0VxlRABAmJI4=";
+    x86_64 = "sha256-UPg+i9B2R1of4Ulrv2jbmou/WH9N9P/L9ItynbZYPWE=";
+    aarch64 = "sha256-UPg+i9B2R1of4Ulrv2jbmou/WH9N9P/L9ItynbZYPWE=";
   };
 
   pnpmDeps = pnpmDepsFor {
