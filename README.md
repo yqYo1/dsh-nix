@@ -1,7 +1,7 @@
 # dsh-nix
 
 Build [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) with Nix and manage profiles and Home Manager configuration declaratively.
-The DSH source is pinned as a flake input; the current package is `0.3.0-rc.1`.
+The DSH source is pinned as a flake input; the current package is `0.3.0-rc.2`.
 
 Supported systems are `x86_64-linux` and `aarch64-linux`. Darwin is not built or tested; the macOS-only CUA bundle remains a catalog entry, not a supported package platform.
 
@@ -45,9 +45,8 @@ The official installable plugin set is the catalog maintained in `lib/official-b
   - `@deepseek-ai/dsh-sdk-app`
   - `@deepseek-ai/dsh-sdk-preset`
   - `@deepseek-ai/dsh-sdk-minimal`
-- **optional bundles** (upstream `OPTIONAL_BUNDLES`, shipped switched off):
-  - `@deepseek-ai/dsh-cua-bundle` (macOS only; upstream declares `platforms: ["darwin"]`)
   - `@deepseek-ai/dsh-cua-mcp`
+- **optional bundles** (upstream `OPTIONAL_BUNDLES`, shipped switched off):
   - `@deepseek-ai/dsh-timeline`
   - `@deepseek-ai/dsh-office-frame-forwarding-bundle`
   - `@deepseek-ai/dsh-experimental-session-search`
