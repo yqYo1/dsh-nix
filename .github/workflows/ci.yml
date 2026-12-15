@@ -176,6 +176,11 @@ jobs:
           set -euo pipefail
           bash scripts/check-fods.sh "${{ steps.arch.outputs.system }}"
 
+      - name: Flake check (standalone tests subflake outputs)
+        run: |
+          set -euo pipefail
+          nix flake check ./tests --no-update-lock-file --no-write-lock-file --accept-flake-config --system "${{ steps.arch.outputs.system }}"
+
       - name: Verify negative profile builds fail
         run: |
           set -euo pipefail
@@ -445,13 +450,6 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-
-      - name: Realise the tests partition path for evaluation
-        run: |
-          set -euo pipefail
-          # flake-parts' extraInputsFlake path is not realised by
-          # `nix flake check --no-build`; put it in the store first.
-          nix store add-path tests >/dev/null
 
       - name: Evaluate aarch64-linux checks
         run: |

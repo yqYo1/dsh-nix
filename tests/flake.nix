@@ -18,10 +18,6 @@
     url = "github:nix-community/home-manager/d9d750e4fc11c10cab2da677bdd31e427f3a3a71";
     inputs.nixpkgs.follows = "nixpkgs";
   };
-  inputs.treefmt-nix = {
-    url = "github:numtide/treefmt-nix";
-    inputs.nixpkgs.follows = "nixpkgs";
-  };
 
   outputs =
     {
@@ -42,51 +38,12 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          # Test/profile checks moved out of the root flake live here;
-          # canonical values (profilesLib, officialBundles, packages, dsh
-          # source) come from the parent flake via dsh-nix.
-          testChecks = import ./checks.nix {
-            inherit pkgs lib system;
-            dshNix = dsh-nix;
-            rootSrc = dsh-nix.outPath;
-          };
         in
-        {
-          # NOTE: the test file (tests/hm-real.nix) is reached through the
-          # parent source tree (dsh-nix.outPath), not a literal
-          # ./hm-real.nix: a subflake source tree contains only
-          # tests/, so the test's own ../lib and ../modules imports would
-          # escape the flake boundary under pure evaluation.
-          # Importing the identical file via the path input keeps every
-          # relative import inside the parent tree.
-          home-manager-integration =
-            let
-              inherit (dsh-nix) officialBundles;
-              inBoxNames = lib.unique (
-                lib.concatLists (lib.attrValues officialBundles.profileTemplates) ++ officialBundles.optional
-              );
-            in
-            (import (dsh-nix.outPath + "/tests/hm-real.nix") {
-              inherit pkgs inBoxNames;
-              hmPath = home-manager;
-            }).check;
-
-          test-flake-contract = import ./test-flake-contract.nix {
-            inherit
-              pkgs
-              lib
-              system
-              ;
-            dshNix = dsh-nix;
-            rootSrc = dsh-nix.outPath;
-            testsCheckNames = builtins.attrNames testChecks ++ [
-              "home-manager-integration"
-              "test-flake-contract"
-            ];
-            testsLock = builtins.fromJSON (builtins.readFile ./flake.lock);
-          };
-        }
-        // testChecks
+        (import ./check-set.nix {
+          inherit pkgs lib system;
+          dshNix = dsh-nix;
+          homeManager = home-manager;
+        }).checks
       );
 
       packages = forAllSystems (

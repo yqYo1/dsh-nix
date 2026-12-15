@@ -47,6 +47,15 @@
         system: treefmt-nix.lib.evalModule nixpkgs.legacyPackages.${system} ./treefmt.nix
       );
 
+      # Test-only dependencies stay out of the root flake.lock.  The tests
+      # subflake records the Home Manager revision; fetch its source only for
+      # the tests partition, without adding it as a root input.
+      testsLock = builtins.fromJSON (builtins.readFile ./tests/flake.lock);
+      homeManagerForTests = builtins.fetchGit {
+        url = "https://github.com/nix-community/home-manager";
+        rev = testsLock.nodes.home-manager.locked.rev;
+      };
+
       # The pnpm-deps FOD uses the channel's fetch implementation.  Keep the
       # hash under review when the channel moves.
       fetchPnpmDepsFor = system: nixpkgs.legacyPackages.${system}.fetchPnpmDeps;
@@ -137,7 +146,10 @@
       imports = [ flake-parts.flakeModules.partitions ];
       partitionedAttrs.checks = "tests";
       partitions.tests = {
-        extraInputsFlake = ./tests;
+        extraInputs = {
+          inherit (inputs) nixpkgs treefmt-nix;
+          home-manager = homeManagerForTests;
+        };
         module = ./tests/flake-module.nix;
       };
       flake = {

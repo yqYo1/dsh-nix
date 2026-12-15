@@ -1,11 +1,14 @@
 # Testing dsh-nix
 
 The root flake is the single check entry point. It uses a flake-parts
-`tests` partition backed by the `tests/` subflake, so `nix flake check` runs
-both the production checks (`treefmt`, `version-consistency`) and the
-test/profile/Home Manager checks. The `tests/` flake is also an input-only
-subflake: its lock may contain test-only dependencies, but those dependencies
-are not propagated into the root `flake.lock`.
+`tests` partition, so `nix flake check` runs both the production checks
+(`treefmt`, `version-consistency`) and the test/profile/Home Manager checks.
+The production checks are defined in the root-owned `checks/root.nix`; the
+test checks are shared by the partition and the standalone tests flake via
+`tests/check-set.nix`. Test-only dependencies are recorded in
+`tests/flake.lock`; the root `flake.lock` does not contain them. CI still
+evaluates and builds the standalone `tests/` flake outputs as a compatibility
+gate.
 
 ## Commands
 

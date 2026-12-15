@@ -30,10 +30,14 @@
 ## Check ownership and flake partitions
 
 The root flake is the only check entry point. `flake-parts` evaluates a
-`tests` partition whose `extraInputsFlake` is `tests/`; the partition supplies
-the root `checks` output, so a single `nix flake check` runs production checks
-and test/profile/Home Manager checks. The root `flake.lock` does not acquire
-the test-only inputs from `tests/flake.lock`.
+`tests` partition, and the partition supplies the root `checks` output, so a
+single `nix flake check` runs production checks and test/profile/Home Manager
+checks. Production checks are root-owned in `checks/root.nix`; test checks are
+shared through `tests/check-set.nix` so the partition and the standalone
+`tests/` flake use the same assembly. The partition uses `extraInputs`:
+`nixpkgs` and `treefmt-nix` are root inputs, while the Home Manager revision is
+read from `tests/flake.lock` and fetched only for the partition. The root
+`flake.lock` does not acquire test-only inputs.
 
 The `tests/` subflake may depend on the parent flake and follow its production
 inputs; that is expected. The boundary is consumer-facing: a user evaluating
