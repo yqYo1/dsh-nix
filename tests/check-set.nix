@@ -29,6 +29,8 @@ in
       in
       (import (dshNix.outPath + "/tests/hm-real.nix") {
         inherit pkgs inBoxNames;
+        profileTemplates = officialBundles.profileTemplateNames;
+        dshPackage = dshNix.packages.${system}.dsh;
         hmPath = homeManager;
       }).check;
 
