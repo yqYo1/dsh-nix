@@ -30,3 +30,10 @@ profiles/web/tests/web-default-isolation.expected.e2e.ts
 profiles/sdk/checkpoints.expected.e2e.ts
 profiles/sdk/dynamic-tool-cache.e2e.ts
 profiles/sdk/desktop-tools.expected.e2e.ts
+profiles/headless/tests/mcp-manager-server-rows.expected.e2e.ts
+profiles/sdk/agent-config-parity.expected.e2e.ts
+profiles/sdk/config-reload.expected.e2e.ts
+profiles/sdk/preset-config-parity.expected.e2e.ts
+profiles/sdk/preset-live-reload.expected.e2e.ts
+profiles/sdk/preset-parity.expected.e2e.ts
+profiles/sdk/recommendation-skills.e2e.ts

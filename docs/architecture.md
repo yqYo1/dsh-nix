@@ -27,6 +27,25 @@
 - **npm production dependency closure**: the runtime dependency set of the
   dsh CLI, without devDependencies or test-only packages.
 
+## Check ownership and flake partitions
+
+The root flake is the only check entry point. `flake-parts` evaluates a
+`tests` partition, and the partition supplies the root `checks` output, so a
+single `nix flake check` runs production checks and test/profile/Home Manager
+checks. Production checks are root-owned in `checks/root.nix`; test checks are
+shared through `tests/check-set.nix` so the partition and the standalone
+`tests/` flake use the same assembly. The partition uses `extraInputs`:
+`nixpkgs` and `treefmt-nix` are root inputs, while the Home Manager revision is
+read from `tests/flake.lock` and fetched only for the partition. The root
+`flake.lock` does not acquire test-only inputs; consequently, evaluating the
+root `nix flake check` test partition requires the Home Manager source to be
+available in the store or reachable over the network.
+
+The `tests/` subflake may depend on the parent flake and follow its production
+inputs; that is expected. The boundary is consumer-facing: a user evaluating
+the root flake must not inherit development or test-only inputs. The tests
+subflake owns those inputs and its own lock.
+
 ## Nix package layout
 
 `pkgs/dsh.nix` defines three related derivations:

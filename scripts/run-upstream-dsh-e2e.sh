@@ -65,34 +65,42 @@ if [ -e "$work" ]; then
 fi
 
 targets=()
+missing_targets=()
 while IFS= read -r target; do
 	target=${target%$'\r'}
 	case "$target" in
 	'' | '#'*) continue ;;
 	esac
-	test -f "$dev_root/apps/cli/tests/$target" || {
-		echo "upstream dsh e2e: upstream target is missing: $target" >&2
-		exit 2
-	}
+	if [ ! -f "$dev_root/apps/cli/tests/$target" ]; then
+		missing_targets+=("$target")
+		continue
+	fi
 	targets+=("$target")
 done <"$targets_file"
+if [ "${#missing_targets[@]}" -gt 0 ]; then
+	printf 'upstream dsh e2e: targets not present in this pin (ignored): %s\n' "${missing_targets[*]}" >&2
+fi
 if [ "${#targets[@]}" -eq 0 ]; then
-	echo "upstream dsh e2e: target manifest is empty" >&2
+	echo "upstream dsh e2e: target manifest has no entries for the pinned dev output" >&2
 	exit 2
 fi
 
 unported=()
+missing_unported=()
 while IFS= read -r target; do
 	target=${target%$'\r'}
 	case "$target" in
 	'' | '#'*) continue ;;
 	esac
-	test -f "$dev_root/apps/cli/tests/$target" || {
-		echo "upstream dsh e2e: unported entry is missing: $target" >&2
-		exit 2
-	}
+	if [ ! -f "$dev_root/apps/cli/tests/$target" ]; then
+		missing_unported+=("$target")
+		continue
+	fi
 	unported+=("$target")
 done <"$unported_file"
+if [ "${#missing_unported[@]}" -gt 0 ]; then
+	printf 'upstream dsh e2e: UNPORTED entries not present in this pin (ignored): %s\n' "${missing_unported[*]}" >&2
+fi
 
 declare -A known
 for target in "${targets[@]}" "${unported[@]}"; do

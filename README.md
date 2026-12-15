@@ -8,7 +8,7 @@ Supported systems are `x86_64-linux` and `aarch64-linux`. Darwin is not built or
 - **`pkgs.dsh`**: the CLI package, built from the pnpm monorepo.
 - **profile builder**: composes profiles from bundles, Nix packages, and plugin paths at build time.
 - **official plugins (bundles)**: every official bundle — the installable plugin unit in dsh — is usable by profile name: in-box dsh bundles resolve from the dsh installation, and on-demand dsh bundles are provided by separate bundle Nix packages and linked into the profile by name. Official plugin packages that ship without a bundle of their own mount through profile patch rows. For official packages, users package nothing.
-- **built-in profile templates**: the five shipped templates are installed by default as profiles, can be extended in place, replaced by a same-named user profile, or disabled individually.
+- **built-in profile templates**: the shipped templates are installed by default as profiles, can be extended in place, replaced by a same-named user profile, or disabled individually.
 - **`programs.dsh`**: the Home Manager module managing profile composition under `~/.dsh`. Its scope is separated from user data such as sessions, settings, and credentials.
 
 ## Contents
@@ -169,7 +169,7 @@ imports = [ inputs.dsh-nix.homeManagerModules.dsh ];
 
 programs.dsh = {
   enable = true;
-  # The five shipped templates are installed by default as profiles of the
+  # The shipped templates are installed by default as profiles of the
   # same name, each taking its bundles from the dsh installation; disable one
   # individually.
   templates.acp.enable = false;
@@ -201,11 +201,10 @@ programs.dsh = {
 
 #### Profiles and templates
 
-`web`, `headless`, `sdk`, `sdk-minimal`, and `acp` are the shipped profile templates (upstream `PROFILE_TEMPLATES`).
-All five default to enabled; their bundle list is read from the installed dsh at build time, so it is never maintained here.
-`templates.<name>.enable = false` removes one template profile when `programs.dsh.removeOrphanProfiles = true`; with the default `false`, the profile is retained and reported. Disabling all five installs no template profiles on a fresh activation.
+The shipped profile templates (upstream `PROFILE_TEMPLATES`) default to enabled; their bundle list is read from the installed dsh at build time, so it is never maintained here.
+`templates.<name>.enable = false` removes one template profile when `programs.dsh.removeOrphanProfiles = true`; with the default `false`, the profile is retained and reported. Disabling all shipped templates installs no template profiles on a fresh activation.
 `templates.<name>.extraPlugins` and `templates.<name>.userPatches` add entries or override only the rows they name. `extraPlugins` accepts the same forms as `plugins`. A bundle already contributed by the template cannot be listed again (the build fails), whether extending it in place or through `extends`; template bundles cannot be removed.
-`profiles.<name>` declares a user-defined profile and must set either `plugins` (full custom composition) or `extends = "<template>"` (template bundles and settings with `extraPlugins`/`userPatches` applied on top), not both. For a user profile, `extraPlugins` requires `extends`; `profiles.<name>.enable = false` removes a user profile when `removeOrphanProfiles = true`, otherwise retains it. `profiles` starts empty; the five templates above are the only profiles installed by default.
+`profiles.<name>` declares a user-defined profile and must set either `plugins` (full custom composition) or `extends = "<template>"` (template bundles and settings with `extraPlugins`/`userPatches` applied on top), not both. For a user profile, `extraPlugins` requires `extends`; `profiles.<name>.enable = false` removes a user profile when `removeOrphanProfiles = true`, otherwise retains it. `profiles` starts empty; the shipped templates above are the only profiles installed by default.
 
 The template profile and a user profile of the same name are exclusive: `profiles.web` requires `templates.web.enable = false`, otherwise evaluation fails. An `extends` reference does not require the template profile to be enabled, so `profiles.research.extends = "web"` works with `templates.web.enable = false`.
 

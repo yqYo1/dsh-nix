@@ -976,28 +976,31 @@ in
         touch "$out"
       '';
 
-  profile-boot-web-nobase =
-    pkgs.runCommand "dsh-profile-boot-web-nobase-check"
+  # Counterexample: a required Web service deliberately left without its
+  # provider must fail the boot check with dsh's own fail-loud.  The
+  # previous fixture used web-app without dsh-base, but that composition is
+  # allowed by newer dsh releases; removing a provider keeps the assertion
+  # tied to the fail-loud contract rather than to one bundle layout.
+  profile-boot-web-missing-provider =
+    pkgs.runCommand "dsh-profile-boot-web-missing-provider-check"
       {
-        nativeBuildInputs = [
-          pkgs.nodejs
-          pkgs.jq
-        ];
+        nativeBuildInputs = [ pkgs.nodejs ];
       }
       ''
         home="$TMPDIR/home"
         mkdir -p "$home/profiles"
-        cp -a ${webArtifact} "$home/profiles/web-nobase"
-        chmod -R u+w "$home/profiles/web-nobase"
-        jq '.dsh.profile.bundles = ["@deepseek-ai/dsh-web-app"]' \
-          "$home/profiles/web-nobase/package.json" > "$TMPDIR/package.json"
-        mv "$TMPDIR/package.json" "$home/profiles/web-nobase/package.json"
+        cp -a ${webArtifact} "$home/profiles/web-missing-provider"
+        chmod -R u+w "$home/profiles/web-missing-provider"
+        cat > "$home/profiles/web-missing-provider/cordis.patch.yml" <<'EOF'
+        - id: web-startup
+          disabled: true
+        EOF
         if ${pkgs.nodejs}/bin/node --expose-internals \
           --require ${dshPackage}/lib/dsh-builtin-compat.cjs \
           ${checkProfile}/bin/check-profile.mjs \
-          ${dshPackage} web-nobase "$home" --port 0 --no-open \
+          ${dshPackage} web-missing-provider "$home" --port 0 --no-open \
           > "$TMPDIR/check.log" 2>&1; then
-          echo "profile-boot-web-nobase: expected fail-loud, got success" >&2
+          echo "profile-boot-web-missing-provider: expected fail-loud, got success" >&2
           exit 1
         fi
         grep -q 'did not activate' "$TMPDIR/check.log" \

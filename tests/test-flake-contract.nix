@@ -30,7 +30,7 @@ let
     "profile-boot-experimental"
     "profile-boot-headless"
     "profile-boot-web"
-    "profile-boot-web-nobase"
+    "profile-boot-web-missing-provider"
     "profile-cli-help"
     "profile-cli-web"
     "profile-nix-plugin"
@@ -185,9 +185,10 @@ let
     else
       fail "parent flake has no checks.${system}"
   );
+  expectedRootChecks = builtins.sort builtins.lessThan (rootChecks ++ testsCheckNames);
   c14 =
-    if parentCheckNames != rootChecks then
-      fail "parent checks.${system} must be exactly the non-test checks ${builtins.toJSON rootChecks}; got: ${builtins.toJSON parentCheckNames}"
+    if parentCheckNames != expectedRootChecks then
+      fail "parent checks.${system} must be exactly ${builtins.toJSON expectedRootChecks}; got: ${builtins.toJSON parentCheckNames}"
     else
       true;
   expectedTestsChecks = builtins.sort builtins.lessThan (
@@ -251,6 +252,7 @@ pkgs.runCommand "dsh-test-flake-contract"
     rootFlake = rootSrc + "/flake.nix";
     rootLock = rootSrc + "/flake.lock";
     testsFlake = ./flake.nix;
+    testsCheckSet = ./check-set.nix;
     testsLock = ./flake.lock;
     nativeBuildInputs = [ pkgs.jq ];
   }
@@ -261,10 +263,12 @@ pkgs.runCommand "dsh-test-flake-contract"
     # Re-verify at build time so the realized artifact carries the evidence.
     grep -q 'inputs\.home-manager' "$rootFlake" && fail "root flake.nix declares inputs.home-manager"
     grep -q 'home-manager-integration' "$rootFlake" && fail "root flake.nix wires home-manager-integration"
-    grep -q 'testChecks = import ./checks.nix' "$testsFlake" \
-      || fail "tests flake does not import checks.nix as testChecks"
-    grep -q '// testChecks' "$testsFlake" \
-      || fail "tests flake does not merge testChecks into checks"
+    grep -q 'testChecks = import ./checks.nix' "$testsCheckSet" \
+      || fail "tests check set does not import checks.nix as testChecks"
+    grep -q 'testChecks //' "$testsCheckSet" \
+      || fail "tests check set does not merge testChecks into checks"
+    grep -q 'import ./check-set.nix' "$testsFlake" \
+      || fail "tests flake does not import the shared check set"
     jq -e 'has("nodes")' "$rootLock" > /dev/null || fail "root lock has no nodes"
     jq -e '.nodes | has("home-manager") | not' "$rootLock" > /dev/null \
       || fail "root flake.lock contains home-manager"

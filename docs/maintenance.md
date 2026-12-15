@@ -2,10 +2,16 @@
 
 ## update-dsh.sh
 
-Retargets the root `dsh` flake input to a released `dsh-v*` tag, re-locks the
-root and tests subflakes, verifies the locked commit and evaluated package
-version, then runs the package build, root/tests flake checks and host Home
-Manager E2E.
+Retargets the root `dsh` flake input to a released `dsh-v*` tag and re-locks the
+root and tests subflakes. It then updates the package and README version
+strings and runs the repository formatter.
+
+The updater deliberately stops after these deterministic changes. It does not
+run a package build, pnpm hash discovery, bundle-catalog generation, flake
+checks, or host E2E; those belong to the flake checks and the draft pull
+request's CI. The release-monitoring workflow opens a draft PR immediately so
+the branch and PR workflow exist even when the new release needs follow-up
+package work.
 
 The updater owns and may modify exactly these paths: `flake.nix`,
 `flake.lock`, `tests/flake.lock`, `pkgs/dsh.nix`,
@@ -20,12 +26,14 @@ scripts/update-dsh.sh [--tag TAG] [--pattern 'dsh-v*']
 ```
 
 It emits `tag`, `sha`, `version` and `changed` KEY=VALUE lines to
-`GITHUB_OUTPUT` when that file exists. Exit 0 means updated/already current;
-non-zero means a gate failed.
+`GITHUB_OUTPUT` when that file exists. Exit 0 means the automated changes were
+prepared or the pin was already current; non-zero means preparation itself
+failed.
 
-Commits created by automation from this result are signed with the repository's
-CI SSH key (`DSH_TAG_SIGNING_KEY`). Automation must fail closed if the key is
-not configured; never invent keys or bypass protection.
+Verification is performed by the repository's flake checks and CI, not by this
+script. Commits created by automation are signed with the repository's CI SSH
+key (`DSH_TAG_SIGNING_KEY`); automation fails closed if the key is not
+configured.
 
 ## check-profile
 
