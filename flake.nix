@@ -25,7 +25,7 @@
     inputs.nixpkgs.follows = "nixpkgs";
   };
   inputs.dsh = {
-    url = "github:deepseek-ai/deepseek-harness/dsh-v0.3.0-rc.2";
+    url = "github:deepseek-ai/deepseek-harness/dsh-v0.3.0-rc.3";
     flake = false;
   };
 
