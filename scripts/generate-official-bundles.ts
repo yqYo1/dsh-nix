@@ -69,14 +69,13 @@ const lines = [
   README_START +
     " (upstream `PROFILE_TEMPLATES`, read through `dsh.profileMeta`):",
   ...templateBundles.map((bundle) => `  - \`${bundle}\``),
+  ...(catalog.profileTemplates["cua-mcp"]
+    ? [
+        "    The `cua-mcp` profile template is included in the catalog, but its Computer Use provider targets macOS and Windows; on Linux the profile starts without a provider.",
+      ]
+    : []),
   "- **optional bundles** (upstream `OPTIONAL_BUNDLES`, shipped switched off):",
-  ...catalog.optional.map(
-    (bundle) =>
-      `  - \`${bundle}\`` +
-      (bundle === "@deepseek-ai/dsh-cua-bundle"
-        ? ' (macOS only; upstream declares `platforms: ["darwin"]`)'
-        : ""),
-  ),
+  ...catalog.optional.map((bundle) => `  - \`${bundle}\``),
   "- **on-demand official bundles** (not installation dependencies; the pinned dsh source builds each bundle as a separate Nix package and the profile links that package root, provider binaries included — no npm fetch, version pin, lockfile, or store hash is maintained):",
   ...catalog.onDemand.map((bundle) => `  - \`${bundle}\``),
 ];
