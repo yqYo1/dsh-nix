@@ -15,8 +15,11 @@ dev_root=${2:?missing dev output}
 work=${3:?missing work directory}
 node_bin=${4:?missing node binary}
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-targets_file="$repo_root/tests/upstream-dsh-e2e/TARGETS"
-unported_file="$repo_root/tests/upstream-dsh-e2e/UNPORTED"
+manifest_dir=${DSH_E2E_MANIFEST_DIR:-"$repo_root/tests/upstream-dsh-e2e"}
+targets_file="$manifest_dir/TARGETS"
+unported_file="$manifest_dir/UNPORTED"
+next_targets_file="$manifest_dir/TARGETS_NEXT"
+next_unported_file="$manifest_dir/UNPORTED_NEXT"
 
 test -x "$dsh_bin" || {
 	echo "upstream dsh e2e: dsh binary is not executable: $dsh_bin" >&2
@@ -65,41 +68,66 @@ if [ -e "$work" ]; then
 fi
 
 targets=()
-missing_targets=()
 while IFS= read -r target; do
 	target=${target%$'\r'}
 	case "$target" in
 	'' | '#'*) continue ;;
 	esac
 	if [ ! -f "$dev_root/apps/cli/tests/$target" ]; then
-		missing_targets+=("$target")
-		continue
+		echo "upstream dsh e2e: target is missing: $target" >&2
+		exit 2
 	fi
 	targets+=("$target")
 done <"$targets_file"
-if [ "${#missing_targets[@]}" -gt 0 ]; then
-	printf 'upstream dsh e2e: targets not present in this pin (ignored): %s\n' "${missing_targets[*]}" >&2
-fi
 if [ "${#targets[@]}" -eq 0 ]; then
 	echo "upstream dsh e2e: target manifest has no entries for the pinned dev output" >&2
 	exit 2
 fi
 
 unported=()
-missing_unported=()
 while IFS= read -r target; do
 	target=${target%$'\r'}
 	case "$target" in
 	'' | '#'*) continue ;;
 	esac
 	if [ ! -f "$dev_root/apps/cli/tests/$target" ]; then
-		missing_unported+=("$target")
-		continue
+		echo "upstream dsh e2e: UNPORTED entry is missing: $target" >&2
+		exit 2
 	fi
 	unported+=("$target")
 done <"$unported_file"
-if [ "${#missing_unported[@]}" -gt 0 ]; then
-	printf 'upstream dsh e2e: UNPORTED entries not present in this pin (ignored): %s\n' "${missing_unported[*]}" >&2
+
+# Preclassify files for a future pin here; entries absent from the current pin
+# are warnings, and entries present in the current pin join the run.
+missing_next=()
+if [ -f "$next_targets_file" ]; then
+	while IFS= read -r target; do
+		target=${target%$'\r'}
+		case "$target" in
+		'' | '#'*) continue ;;
+		esac
+		if [ -f "$dev_root/apps/cli/tests/$target" ]; then
+			targets+=("$target")
+		else
+			missing_next+=("$target")
+		fi
+	done <"$next_targets_file"
+fi
+if [ -f "$next_unported_file" ]; then
+	while IFS= read -r target; do
+		target=${target%$'\r'}
+		case "$target" in
+		'' | '#'*) continue ;;
+		esac
+		if [ -f "$dev_root/apps/cli/tests/$target" ]; then
+			unported+=("$target")
+		else
+			missing_next+=("$target")
+		fi
+	done <"$next_unported_file"
+fi
+if [ "${#missing_next[@]}" -gt 0 ]; then
+	printf 'upstream dsh e2e: next-pin entries not present in this pin (ignored): %s\n' "${missing_next[*]}" >&2
 fi
 
 declare -A known
@@ -123,6 +151,9 @@ expected_count=$((${#targets[@]} + ${#unported[@]}))
 if [ "$upstream_count" -ne "$expected_count" ]; then
 	echo "upstream dsh e2e: classified $expected_count files but found $upstream_count upstream e2e files" >&2
 	exit 2
+fi
+if [ "${DSH_E2E_MANIFEST_ONLY:-0}" = 1 ]; then
+	exit 0
 fi
 
 shard=${DSH_E2E_SHARD:-0}

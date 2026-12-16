@@ -498,6 +498,20 @@ in
 
   profile-regression = (import (rootSrc + "/tests/profile-regression.nix") { inherit pkgs; }).check;
 
+  upstream-e2e-manifest =
+    pkgs.runCommand "dsh-upstream-e2e-manifest-check"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.coreutils
+          pkgs.gnugrep
+        ];
+      }
+      ''
+        bash ${rootSrc}/tests/upstream-dsh-e2e/manifest-behavior-test.sh ${rootSrc}
+        touch "$out"
+      '';
+
   home-module =
     pkgs.runCommand "dsh-home-module-check"
       {

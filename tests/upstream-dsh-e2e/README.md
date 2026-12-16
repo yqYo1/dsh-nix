@@ -18,7 +18,9 @@ or renamed upstream file fails the run until it is explicitly classified.
 
 Every target is run without a test-name filter. The runner continues after a
 failing file so the complete failure inventory is available in `vitest.log`,
-then exits non-zero if any file failed or timed out. Entries in `TARGETS` or
-`UNPORTED` that are absent from the current pinned dev output are ignored with
-a warning, so a classification for the next upstream pin can land before the
-pin moves; every file present in the pinned tree must still be classified.
+then exits non-zero if any file failed or timed out. An entry in `TARGETS` or
+`UNPORTED` that is absent from the current pinned dev output is a hard error.
+Preclassify files for a future pin in `TARGETS_NEXT` or `UNPORTED_NEXT`: those
+entries are warnings while absent, and join the corresponding list once they
+appear in the pinned tree. Every file present in the pinned tree must still be
+classified.
