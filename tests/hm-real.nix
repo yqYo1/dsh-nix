@@ -5,6 +5,8 @@
     "@deepseek-ai/dsh-base"
     "@deepseek-ai/dsh-web-app"
   ],
+  profileTemplates ? [ ],
+  dshPackage ? null,
   ...
 }:
 
@@ -15,6 +17,12 @@ let
     inherit profilesLib inBoxNames;
     buildPkgsFor = _: pkgs;
     dshSrc = null;
+  };
+  templateDshModule = import ../modules/home-manager/dsh.nix {
+    inherit profilesLib inBoxNames profileTemplates;
+    buildPkgsFor = _: pkgs;
+    dshSrc = null;
+    dshPackageFor = _: dshPackage;
   };
 
   # An external package the module must install EXACTLY (no wrapping).
@@ -148,6 +156,34 @@ let
   activationValue = config.home.activation.dshProfiles;
   activation = if builtins.isString activationValue then activationValue else activationValue.data;
 
+  defaultTemplateConfig =
+    if dshPackage == null || profileTemplates == [ ] then
+      null
+    else
+      (lib.evalModules {
+        modules = [
+          stub
+          templateDshModule
+          (
+            userModule
+            // {
+              programs.dsh = userModule.programs.dsh // {
+                package = dshPackage;
+              };
+            }
+          )
+        ];
+        specialArgs = { inherit pkgs; };
+      }).config;
+  defaultActivation =
+    if defaultTemplateConfig == null then
+      ""
+    else
+      let
+        value = defaultTemplateConfig.home.activation.dshProfiles;
+      in
+      if builtins.isString value then value else value.data;
+
   # Under real HM the entry must be a DAG node ordered after writeBoundary
   # (side-effecting blocks run in the write phase, never anywhere).
   dagOrdered =
@@ -177,6 +213,12 @@ let
     # separate double-quoted word (never quotes baked inside quotes).
     (lib.hasInfix "\"$HOME/.dsh/profiles\"/agent" activation)
     (lib.hasInfix "\"$HOME/.dsh/profiles\"/agent/\".dsh-nix-stamp\"" activation)
+    (
+      if defaultTemplateConfig == null then
+        true
+      else
+        lib.hasInfix "\"$HOME/.dsh/profiles\"/cua-mcp" defaultActivation
+    )
     (lib.hasInfix ".dsh-nix-managed-profiles" activation)
     packageExact
     (useReal == false || dagOrdered)
