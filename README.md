@@ -1,7 +1,7 @@
 # dsh-nix
 
 Build [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) with Nix and manage profiles and Home Manager configuration declaratively.
-The DSH source is pinned as a flake input; the current package is `0.3.0-rc.3`.
+The DSH source is pinned as a flake input; the current package is `0.3.0-rc.4`.
 
 Supported systems are `x86_64-linux` and `aarch64-linux`. Darwin is not built or tested.
 
