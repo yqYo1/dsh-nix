@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Update only the non-dsh flake inputs and their lock graphs.
+# Update every non-dsh flake input and its lock graph.
 #
 # dsh is owned by scripts/update-dsh.sh and is deliberately excluded here:
-# this job updates nixpkgs (the channel), systems and treefmt-nix, then keeps
+# this job updates every root input except dsh, then keeps
 # the tests subflake lock in sync.  Auto-merge is handled by the workflow only
 # after the normal CI gates pass.
 set -euo pipefail
@@ -24,8 +24,17 @@ if [ -z "$dsh_before" ] || [ "$dsh_before" = "null" ]; then
 	exit 1
 fi
 
-# Update only the inputs that are not owned by the dsh RC workflow.
-nix flake update nixpkgs systems treefmt-nix
+# Update every input that is not owned by the dsh RC workflow.  Deriving the
+# list from the root lock prevents newly added inputs from being forgotten.
+mapfile -t update_inputs < <(
+	nix flake metadata --no-update-lock-file --no-write-lock-file --json |
+		jq -r '.locks.nodes.root.inputs | keys[] | select(. != "dsh")'
+)
+if [ "${#update_inputs[@]}" -eq 0 ]; then
+	echo "update-flake-lock.sh: root flake has no non-dsh inputs" >&2
+	exit 1
+fi
+nix flake update "${update_inputs[@]}"
 nix flake lock ./tests --update-input dsh-nix
 
 dsh_after=$(nix flake metadata --no-update-lock-file --no-write-lock-file --json |
