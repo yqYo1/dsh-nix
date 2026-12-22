@@ -732,7 +732,8 @@ in
         mkdir -p "$home/profiles"
         cp -a ${headlessArtifact} "$home/profiles/headless"
         chmod -R u+w "$home/profiles/headless"
-        node ${./fixtures/mock-llm-server.mjs} > "$TMPDIR/mock.log" 2>&1 &
+        : > "$TMPDIR/mock.log"
+        node ${./fixtures/mock-llm-server.mjs} >> "$TMPDIR/mock.log" 2>&1 &
         mock_pid=$!
         trap 'kill "$mock_pid" 2>/dev/null || true' EXIT
         base=""
