@@ -101,7 +101,7 @@ jobs:
           if [ -z "$pr" ]; then
             url=$(gh pr create --head "$BRANCH" --base main \
               --title "chore(flake): update locked inputs" \
-              --body "Automated update of \`nixpkgs\`, \`systems\`, and \`treefmt-nix\` in \`flake.lock\`. The \`dsh\` input is intentionally excluded and remains owned by \`update-dsh.yml\`.
+              --body "Automated update of \`nixpkgs\`, \`systems\`, \`treefmt-nix\`, and \`flake-parts\` in \`flake.lock\`. The \`dsh\` input is intentionally excluded and remains owned by \`update-dsh.yml\`.
 
           The workflow approves the pull_request CI run, waits for the required checks, and merges only after they pass.")
             pr=${url##*/}
