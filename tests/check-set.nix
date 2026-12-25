@@ -13,6 +13,7 @@ let
   };
   testsCheckNames = builtins.attrNames testChecks ++ [
     "home-manager-integration"
+    "home-policy"
     "test-flake-contract"
   ];
 in
@@ -20,6 +21,8 @@ in
   inherit testsCheckNames;
 
   checks = testChecks // {
+    home-policy = import ./home-policy.nix { inherit pkgs dshNix homeManager; };
+
     home-manager-integration =
       let
         inherit (dshNix) officialBundles;

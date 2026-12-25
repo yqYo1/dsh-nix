@@ -212,7 +212,7 @@ let
     # Safe names interpolate bare; the "$HOME/..." prefix is always a
     # separate double-quoted word (never quotes baked inside quotes).
     (lib.hasInfix "\"$HOME/.dsh/profiles\"/agent" activation)
-    (lib.hasInfix "\"$HOME/.dsh/profiles\"/agent/\".dsh-nix-stamp\"" activation)
+    (lib.hasInfix ".dsh-nix-stamp" activation)
     (
       if defaultTemplateConfig == null then
         true
@@ -282,6 +282,9 @@ let
       profiles,
       settings,
       homePatchesFile,
+      telemetry ? {
+        enable = true;
+      },
     }:
     {
       # $USER in the check builder (task contract: username=$USER).
@@ -303,7 +306,12 @@ let
         package = externalPackage;
         # This harness exercises explicit cleanup after gen2 removes profiles.
         removeOrphanProfiles = true;
-        inherit profiles settings homePatchesFile;
+        inherit
+          profiles
+          settings
+          homePatchesFile
+          telemetry
+          ;
       };
     };
 
@@ -371,6 +379,7 @@ let
   gen1 = mkGen gen1cfg;
   gen2 = mkGen gen2cfg;
   gen3 = mkGen gen3cfg;
+  genOff = mkGen (gen3cfg // { telemetry = { }; });
 
   genActivation = g: g.config.home.activation.dshProfiles;
   genDagOk =
@@ -472,6 +481,7 @@ let
           gen1act = gen1.config.home.activationPackage;
           gen2act = gen2.config.home.activationPackage;
           gen3act = gen3.config.home.activationPackage;
+          genOffAct = genOff.config.home.activationPackage;
           agentArtifact1 = artifacts1.agent;
           extraArtifact1 = artifacts1.extra;
           agentArtifact2 = artifacts2.agent;
@@ -658,6 +668,62 @@ let
           [ -d "$homeB/.dsh/profiles/agent" ] || fail "agent dir missing on homeB"
           pass "empty HOME gets seed settings.yaml with 0600"
 
+          # Home Manager must stop before changing the machine patch on a
+          # conflict, even when another profile is about to be removed.
+          profiles="$homeB/.dsh/profiles"
+          agent="$profiles/agent"
+          patch="$agent/cordis.patch.yml"
+          manifest="$homeB/.dsh/.dsh-nix-managed-profiles"
+          mkdir -p "$homeB/.dsh/storages" "$homeB/.dsh/attachments/v1"
+          printf 'workspace\n' > "$homeB/.dsh/storages/workspace.json"
+          printf 'attachment\n' > "$homeB/.dsh/attachments/v1/object"
+          printf '%s\n' '# local preference' '- id: agent-loop' '  config: {maxParallelToolCalls: 4}' > "$patch"
+          cp "$patch" "$work/expected"
+          cp "$patch" "$profiles/extra/cordis.patch.yml"
+          printf '%s\n' '{"addon@1.0.0":["0.3.0-rc.4"]}' > "$work/grants"
+          cp "$work/grants" "$profiles/my profile/compatibility.json"
+          blocked() {
+            before=$(snapshot "$homeB/.dsh")
+            if run_act "$gen2act" "$homeB" > "$work/refusal.log" 2>&1; then fail "accepted $1"; fi
+            grep -q 'programs.dsh: cannot safely update' "$work/refusal.log" || { cat "$work/refusal.log" >&2; fail "wrong refusal for $1"; }
+            [ "$before" = "$(snapshot "$homeB/.dsh")" ] || fail "modified files despite $1"
+            cmp "$fixtureV1" "$homeB/.dsh/cordis.patch.yml"
+          }
+          touch "$agent/extra"; blocked 'extra file'; unlink "$agent/extra"
+          ln -s "$work/grants" "$agent/compatibility.json"; blocked 'linked grants'; unlink "$agent/compatibility.json"
+          cp "$work/grants" "$agent/compatibility.json"
+          cp "$agent/package.json" "$work/original-package"
+          printf ' ' >> "$agent/package.json"; blocked 'edited package manifest'
+          cp "$work/original-package" "$agent/package.json"
+          mv "$patch" "$work/local"; ln -s "$work/local" "$patch"; blocked 'linked patch'
+          unlink "$patch"; mv "$work/local" "$patch"
+          mv "$agent/.dsh-nix-stamp" "$work/stamp"; blocked 'unmanaged profile'
+          mv "$work/stamp" "$agent/.dsh-nix-stamp"
+          mkdir "$profiles/.agent.previous"; blocked 'existing backup'; rmdir "$profiles/.agent.previous"
+          mv "$manifest" "$work/manifest"; ln -s "$work/manifest" "$manifest"; blocked 'linked manifest'
+          unlink "$manifest"; mv "$work/manifest" "$manifest"
+          printf '# edited\n[]\n' > "$agent/cordis.yml"; blocked 'edited root'
+          cp "$agentArtifact1/cordis.yml" "$agent/cordis.yml"
+          # Simulate interruption after displacing a legacy (no newline) stamp.
+          printf '%s' "$agentArtifact1" > "$agent/.dsh-nix-stamp"
+          mv "$agent" "$profiles/.agent.previous"
+          before=$(snapshot "$homeB/.dsh")
+          DRY_RUN=1 run_act "$gen2act" "$homeB"
+          [ "$before" = "$(snapshot "$homeB/.dsh")" ] || fail "dry-run modified local preferences"
+          run_act "$gen2act" "$homeB"
+          run_act "$gen2act" "$homeB"
+          cmp "$work/expected" "$patch"
+          cmp "$work/grants" "$agent/compatibility.json"
+          cmp "$work/grants" "$profiles/my profile/compatibility.json"
+          [ ! -e "$profiles/.agent.previous" ] || fail 'interrupted swap not recovered'
+          [ "$(stat -c %a "$patch")" = 600 ] || fail 'carried patch permissions'
+          [ "$(cat "$agent/.dsh-nix-stamp")" = "$agentArtifact2" ] || fail 'did not update plugins'
+          cmp "$work/expected" "$profiles/extra/cordis.patch.yml"
+          grep -Fxq agent "$manifest" && grep -Fxq extra "$manifest" || fail 'manifest lost a profile'
+          grep -Fxq workspace "$homeB/.dsh/storages/workspace.json"
+          grep -Fxq attachment "$homeB/.dsh/attachments/v1/object"
+          pass "local preferences, edited orphans and application data survive refresh"
+
           # --- gen1 idempotence (content-based: HM may relink identically) -----
           before=$(snapshot "$homeA")
           run_act "$gen1act" "$homeA"
@@ -723,6 +789,17 @@ let
           [ "$(cat "$homeA/.dsh/settings.yaml")" = "user-settings-sentinel" ] \
             || fail "settings sentinel lost in gen3"
           pass "gen3 empties managed profiles and removes home patch, app data kept"
+
+          # Use the real file-link lifecycle for defaults, re-opt-in and back.
+          run_act "$genOffAct" "$homeA"
+          machine="$homeA/.dsh/cordis.patch.yml"
+          test -L "$machine"
+          jq -e 'length == 5 and all(.[]; .disabled == true)' "$machine" >/dev/null
+          run_act "$gen3act" "$homeA"
+          [ ! -e "$machine" ] && [ ! -L "$machine" ] || fail 'opt-out link not removed'
+          run_act "$genOffAct" "$homeA"
+          jq -e 'length == 5 and all(.[]; .disabled == true)' "$machine" >/dev/null
+          pass "real Home Manager telemetry link toggles off/on/off"
 
           # --- symlinked profiles root is refused before any write ------------
           mkdir -p "$work/outside-target"

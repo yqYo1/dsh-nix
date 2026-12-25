@@ -45,11 +45,87 @@ let
   };
   inherit (hmProfiles) checkedArtifacts;
 
-  activation = import ../../lib/hm-activation.nix { inherit lib cfg checkedArtifacts; };
+  # DSH_TELEMETRY_DISABLED only suppresses the OTel session exporter. Apply
+  # these overrides after profile/UI and declarative machine patches without
+  # taking ownership of the mutable profile or wrapping the user's package.
+  optOut = buildPkgs.writeText "dsh-telemetry-off.yml" (
+    builtins.toJSON (
+      map
+        (id: {
+          inherit id;
+          disabled = true;
+        })
+        [
+          "session-telemetry-otel"
+          "session-log-deepseek"
+          "plugin-package-inventory-deepseek"
+          "desktop-product-telemetry"
+          "product-analytics"
+        ]
+    )
+  );
+  homePatch =
+    if cfg.telemetry.enable then
+      cfg.homePatchesFile
+    else if cfg.homePatchesFile == null then
+      optOut
+    else
+      # Both block YAML (including !!js) and JSON/flow arrays are valid.
+      buildPkgs.runCommand "dsh-home-patches.yml"
+        {
+          inherit optOut;
+          inherit (cfg) homePatchesFile;
+        }
+        ''
+          ${buildPkgs.yq-go}/bin/yq eval-all --exit-status '
+            [.] | select(length == 1) | .[0] | select(tag == "!!seq") | . + load(strenv(optOut))
+          ' "$homePatchesFile" > "$out"
+        '';
+
+  # Parse local patches only during activation. They may contain secrets;
+  # never import them into Nix or the store. Use the launcher's YAML parser.
+  mergePatch = buildPkgs.writeShellScript "merge-dsh-patches" ''
+    unset NODE_OPTIONS
+    export NODE_PATH=${cfg.package}/packages/boot/app-boot/node_modules
+    exec ${buildPkgs.nodejs}/bin/node ${../../lib/merge-profile-patches.cjs} "$@"
+  '';
+  activation = import ../../lib/hm-activation.nix {
+    inherit
+      lib
+      cfg
+      checkedArtifacts
+      buildPkgs
+      mergePatch
+      ;
+  };
+  preflight =
+    activation.preflightScript
+    + lib.optionalString (homePatch != null) ''
+      # In particular, enabling the module must not silently move an existing
+      # personal home patch out of service, even with HM backups enabled.
+      dshHomePatch="$HOME/.dsh/cordis.patch.yml"
+      if [[ -e "$dshHomePatch" || -L "$dshHomePatch" ]]; then
+        if [[ ! -L "$dshHomePatch" || $(readlink -- "$dshHomePatch") != ${builtins.storeDir}/*-home-manager-files/.dsh/cordis.patch.yml ]]; then
+          echo "programs.dsh: refusing to replace unmanaged $dshHomePatch; migrate non-secret settings to homePatchesFile or move it aside first" >&2
+          exit 1
+        fi
+      fi
+    '';
 in
 {
   options.programs.dsh = {
     enable = lib.mkEnableOption "DeepSeek Harness (dsh)";
+
+    telemetry.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Allow DSH's upstream telemetry settings. By default, the Home Manager
+        patch disables the session exporter, session log and plugin inventory
+        request extensions, desktop product telemetry and product analytics.
+        Enabling this option removes the overrides, not other opt-outs.
+      '';
+    };
 
     package = lib.mkOption {
       type = lib.types.package;
@@ -76,9 +152,9 @@ in
       default = false;
       description = ''
         Remove profile directories that this module previously managed but
-        that are no longer declared.  Only profiles with a valid dsh-nix
-        stamp are considered; user-owned profiles are never touched.  The
-        default keeps orphans in place and reports them.
+        that are no longer declared and still match their stamped artifacts.
+        Edited and user-owned profiles are kept. The default keeps all orphans
+        in place and reports them.
       '';
     };
 
@@ -108,7 +184,7 @@ in
     homePatchesFile = lib.mkOption {
       type = lib.types.nullOr lib.types.path;
       default = null;
-      description = "Machine-level patch layer written to ~/.dsh/cordis.patch.yml and applied after each profile patch.";
+      description = "Declarative machine-level patch list, applied after each profile patch and before the module's telemetry opt-out.";
     };
 
     settings = lib.mkOption {
@@ -124,9 +200,15 @@ in
     # directories below, never in the package.
     home.packages = [ cfg.package ];
 
-    home.file = lib.mkIf (cfg.homePatchesFile != null) {
-      ".dsh/cordis.patch.yml".source = cfg.homePatchesFile;
+    home.file = lib.mkIf (homePatch != null) {
+      ".dsh/cordis.patch.yml".source = homePatch;
     };
+
+    home.activation.dshCheckProfiles =
+      if lib ? hm.dag.entryBefore then
+        lib.hm.dag.entryBefore [ "checkLinkTargets" "writeBoundary" ] preflight
+      else
+        preflight;
 
     # The block writes files, so under real Home Manager it must run after
     # the writeBoundary DAG node (activation contract: side-effecting blocks

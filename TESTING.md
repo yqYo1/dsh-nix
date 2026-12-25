@@ -39,8 +39,12 @@ negative-profile checks.
 - `tests/checks.nix` — profile composition, separate on-demand bundle packages, bundle resolution, official
   catalog, boot checks and the runtime-artifact cleanliness guard.
 - `tests/hm-real.nix` — real `lib.homeManagerConfiguration` evaluation and
-  three actual activation generations; run by
-  `scripts/hm-activation-contract.sh`.
+  activation across multiple generations, including local settings, refusal
+  and orphan cleanup; run by `tests/hm-activation-contract.sh`.
+- `tests/home-policy.nix` — the `home-policy` check exercises the packaged CLI
+  against isolated Home Manager profiles. It inspects effective Web and headless
+  configuration, intercepts inference requests for both switch positions without
+  network access and exercises patch reconciliation on a CLI-written profile.
 - `tests/hm-host.nix` — host fixture for `scripts/hm-e2e.sh`; real packaged
   dsh, real Home Manager and the host Nix CLI.
 - `tests/profile-regression.nix` — offline dsh profile derivation composition,

@@ -175,6 +175,7 @@ imports = [ inputs.dsh-nix.homeManagerModules.dsh ];
 
 programs.dsh = {
   enable = true;
+  # telemetry.enable = true; # opt in to upstream telemetry behavior
   # The shipped templates are installed by default as profiles of the
   # same name, each taking its bundles from the dsh installation; disable one
   # individually.
@@ -208,9 +209,9 @@ programs.dsh = {
 #### Profiles and templates
 
 The shipped profile templates (upstream `PROFILE_TEMPLATES`) default to enabled; their bundle list is read from the installed dsh at build time, so it is never maintained here.
-`templates.<name>.enable = false` removes one template profile when `programs.dsh.removeOrphanProfiles = true`; with the default `false`, the profile is retained and reported. Disabling all shipped templates installs no template profiles on a fresh activation.
+`templates.<name>.enable = false` removes an unmodified template profile when `programs.dsh.removeOrphanProfiles = true`; with the default `false`, the profile is retained and reported. Disabling all shipped templates installs no template profiles on a fresh activation.
 `templates.<name>.extraPlugins` and `templates.<name>.userPatches` add entries or override only the rows they name. `extraPlugins` accepts the same forms as `plugins`. A bundle already contributed by the template cannot be listed again (the build fails), whether extending it in place or through `extends`; template bundles cannot be removed.
-`profiles.<name>` declares a user-defined profile and must set either `plugins` (full custom composition) or `extends = "<template>"` (template bundles and settings with `extraPlugins`/`userPatches` applied on top), not both. For a user profile, `extraPlugins` requires `extends`; `profiles.<name>.enable = false` removes a user profile when `removeOrphanProfiles = true`, otherwise retains it. `profiles` starts empty; the shipped templates above are the only profiles installed by default.
+`profiles.<name>` declares a user-defined profile and must set either `plugins` (full custom composition) or `extends = "<template>"` (template bundles and settings with `extraPlugins`/`userPatches` applied on top), not both. For a user profile, `extraPlugins` requires `extends`; `profiles.<name>.enable = false` removes an unmodified user profile when `removeOrphanProfiles = true`, otherwise retains it. `profiles` starts empty; the shipped templates above are the only profiles installed by default.
 
 The template profile and a user profile of the same name are exclusive: `profiles.web` requires `templates.web.enable = false`, otherwise evaluation fails. An `extends` reference does not require the template profile to be enabled, so `profiles.research.extends = "web"` works with `templates.web.enable = false`.
 
@@ -224,17 +225,31 @@ The home-level patch (`homePatchesFile`) is applied after each profile's own pat
 #### Module options
 
 - `programs.dsh.enable` — install the CLI and run profile activation.
+- `programs.dsh.telemetry.enable` — allow upstream telemetry behavior (default `false`).
 - `programs.dsh.package` — the `dsh` Nix derivation; defaults to `pkgs.dsh` via the overlay or the bundled build. Default dsh profile templates read `dsh.profileMeta`; in-box installation bundles resolve from `dsh.out`; on-demand bundles resolve from their separate bundle packages.
-- `programs.dsh.removeOrphanProfiles` — remove profiles previously managed by the module when they are no longer declared (default `false`; with `false`, they are retained and reported).
+- `programs.dsh.removeOrphanProfiles` — remove unmodified profiles previously managed by the module when they are no longer declared (default `false`; with `false`, they are retained and reported).
 - `programs.dsh.templates.<name>` — a shipped template profile: `enable` (default `true`), `extraPlugins`, `userPatches`/`userPatchesFile`.
 - `programs.dsh.profiles.<name>` — a user-defined profile: `enable` (default `true`), `extends`, `extraPlugins`, `plugins`, `userPatches`/`userPatchesFile`.
 - `programs.dsh.homePatchesFile` — machine-level `cordis.patch.yml`, applied after each profile's patch layer.
 - `programs.dsh.settings` — seed-only `settings.yaml` content, written only when the file does not exist.
 
+#### Telemetry
+
+With `programs.dsh.enable = true`, Home Manager disables the session exporter, session-log and plugin-inventory extensions on inference requests, desktop product telemetry and product analytics. This is a machine-level policy: the module appends the five overrides to `homePatchesFile` or creates `~/.dsh/cordis.patch.yml` with only those overrides. It does not edit your profile settings. An existing unmanaged home patch must be moved aside first; migrate only **non-secret** declarations to Nix. Headless profiles lack the two desktop rows, so `--dump-config` can warn about those missing entries.
+
+To opt in, set `programs.dsh.telemetry.enable = true;`, switch and restart DSH. This removes the module's overrides; it does not undo other opt-outs. Remove previous hand-written telemetry overrides if you want the switch to be authoritative. Re-enabling the session-log extension may upload earlier local history when you resume a session.
+
+This is not a network block. Normal inference requests, including their identifiers, still go to the provider. The home patch takes precedence over per-profile settings, but a later `--patch` overlay can override it. Removing the home link also removes this protection. Standalone installations and other `DSH_HOME` directories do not inherit a Home Manager file from this directory.
+
 #### Activation
 
-Activation materialises each immutable profile into `~/.dsh/profiles/<name>` and skips re-materialising an unchanged profile.
-Profiles owned by the module are updated; removed profiles are deleted only when `removeOrphanProfiles = true`, otherwise they are retained and reported. Sessions, settings, credentials, and unmanaged profiles are preserved. Running an agent requires credentials.
+Activation installs the generated manifest, plugins and dependencies under `~/.dsh/profiles/<name>`. With an unchanged artifact, the profile stays in place. Across updates it carries forward local `cordis.patch.yml` edits, including ordinary UI preferences. If the Nix patch also changed, activation combines independent row edits when safe. It stops rather than discarding an ambiguous edit, an unmanaged profile or a changed package tree.
+
+Stop writers before switching. The module carries local `compatibility.json` grants without widening their version scope. Use Nix for package changes: installing plugins with DSH or migrating a legacy manifest can change the package tree and block its next replacement. If both sides edit the patch, only independent overrides with unique IDs and compatible ordering can be combined. Changes to insertions, conflicting edits to a single row, or ambiguous YAML require manual reconciliation.
+
+On a conflict, back up the affected profile outside `~/.dsh/profiles`, compare the local patch with the old artifact named in `.dsh-nix-stamp`, and reconcile the competing settings before retrying. If the old store path is gone, move the whole profile aside and reapply the local settings after activation. Do not delete just the stamp to force replacement. Retire downstream checks that reject every edited profile patch before using this behavior.
+
+Only unmodified, previously managed profiles are eligible for `removeOrphanProfiles = true`. The module does not replace session logs, credentials, workspaces or attachments. Running an agent requires credentials.
 
 ```sh
 dsh --profile headless "task"

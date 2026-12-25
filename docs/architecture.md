@@ -93,9 +93,20 @@ are logical markers, not pnpm lockfile specs.
 
 ## Home Manager module
 
-The module owns dsh profile composition under `~/.dsh`: dsh profiles and the
-home-level `cordis.patch.yml`. dsh owns mutable application data such as
-`.credentials.yaml`, sessions and settings after the initial seed.
+The immutable profile in the store supplies package composition and a baseline
+for the writable profile in `~/.dsh/profiles/<name>`. The stamp identifies the
+last baseline, not a guarantee that the local copy is pristine. On refresh,
+activation compares that baseline, the local profile and the next artifact.
+The profile patch is shared with the DSH settings editor; the generated root
+`cordis.yml` can also change on boot. Application-owned files outside the profile
+(e.g. credentials, session logs, attachments and workspace records) are not
+inputs to the comparison or staged replacement.
+
+The optional declarative machine patch and default telemetry opt-out share
+one Home Manager link, `~/.dsh/cordis.patch.yml`. This layer follows the
+writable profile, so updating the policy does not require resetting any local
+preference or changing the installed executable. DSH's environment opt-out
+alone does not cover the two extensions on ordinary inference requests.
 
 `plugins` and `extraPlugins` accept official dsh bundle names, Nix packages,
 Nix path literals, and local plugin paths in one ordered list. Non-official

@@ -23,6 +23,7 @@ let
     "bundle-packages"
     "compat-ids"
     "home-module"
+    "home-policy"
     "official-bundles"
     "official-on-demand"
     "official-plugin-resolution"
