@@ -127,8 +127,10 @@ let
   );
 
   checks = [
-    # No machine layer configured: no home.file entry for it.
-    (lib.hasAttr ".dsh/cordis.patch.yml" config.home.file == false)
+    # The module owns the opt-out even without a supplied machine layer.
+    (!config.programs.dsh.telemetry.enable)
+    (config.home.file ? ".dsh/cordis.patch.yml")
+    (!((evalWith { telemetry.enable = true; }).home.file ? ".dsh/cordis.patch.yml"))
     # Real directory layout: $HOME-anchored, no literal quote characters
     # baked into profile paths (regression: "$HOME/.../'agent'" from
     # escapeShellArg interpolated inside double quotes).
