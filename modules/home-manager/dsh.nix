@@ -105,7 +105,7 @@ let
       # personal home patch out of service, even with HM backups enabled.
       dshHomePatch="$HOME/.dsh/cordis.patch.yml"
       if [[ -e "$dshHomePatch" || -L "$dshHomePatch" ]]; then
-        if [[ ! -L "$dshHomePatch" || $(readlink -- "$dshHomePatch") != ${builtins.storeDir}/*-home-manager-files/.dsh/cordis.patch.yml ]]; then
+        if [[ ! -L "$dshHomePatch" || $(${buildPkgs.coreutils}/bin/readlink -- "$dshHomePatch") != ${builtins.storeDir}/*-home-manager-files/.dsh/cordis.patch.yml ]]; then
           echo "programs.dsh: refusing to replace unmanaged $dshHomePatch; migrate non-secret settings to homePatchesFile or move it aside first" >&2
           exit 1
         fi
