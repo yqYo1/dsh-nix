@@ -31,16 +31,22 @@ baseline() {
 # The CLI rewrites this one root on boot. Do not accept arbitrary changes
 # to its middle lines, or exclude files with the same name in subdirectories.
 check_tree() {
-	local old=$1 dir=$2 changes
+	local old=$1 dir=$2 next=${3-} changes
 	regular "$dir/cordis.patch.yml" && regular "$dir/cordis.yml" || return 1
 	if exists "$dir/compatibility.json"; then regular "$dir/compatibility.json" || return 1; fi
 	if ! cmp -s "$old/cordis.yml" "$dir/cordis.yml"; then
-		cmp -s "$dir/cordis.yml" - <<'DSH_ROOT' || return 1
+		# The CLI may have rewritten the root using the next artifact's template.
+		if [[ -n $next ]] && cmp -s "$next/cordis.yml" "$dir/cordis.yml"; then
+			:
+		elif ! cmp -s "$dir/cordis.yml" - <<'DSH_ROOT'
 # dsh profile root — an empty entry list. The tree is composed as patches:
 # each bundle in package.json's dsh.profile.bundles, then cordis.patch.yml, then any
 # --patch overlays. Edit cordis.patch.yml, not this file.
 []
 DSH_ROOT
+		then
+			return 1
+		fi
 	fi
 	changes=$(rsync --dry-run --delete --recursive --links --specials --devices \
 		--checksum --itemize-changes --exclude=/.dsh-nix-stamp --exclude=/cordis.yml \
@@ -62,7 +68,7 @@ same_grants() {
 # Only concurrent edits to the same file require a structural merge.
 resolve_patch() {
 	local base="$1/cordis.patch.yml" user="$2/cordis.patch.yml" next="$3/cordis.patch.yml"
-	check_tree "$1" "$2" || return 1
+	check_tree "$1" "$2" "$3" || return 1
 	if cmp -s "$base" "$user"; then
 		cat "$next"
 	elif cmp -s "$base" "$next" || cmp -s "$user" "$next"; then
