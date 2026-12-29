@@ -1022,6 +1022,121 @@ in
         touch "$out"
       '';
 
+  # The runtime source is a production subset of the workspace.  pnpm's
+  # frozen-lockfile workspace-link validation also inspects devDependencies,
+  # so dev-only workspace links must be removed from both the copied manifests
+  # and the copied lockfile rather than dragging test-only packages into the
+  # runtime closure.
+  runtime-source-strip =
+    let
+      fixture = pkgs.runCommand "dsh-runtime-source-fixture" { } ''
+        mkdir -p "$out/apps/cli" "$out/packages/app" "$out/packages/leaf" \
+          "$out/packages/peer" "$out/packages/test-support/testkit"
+        cat > "$out/package.json" <<'EOF'
+        {"name":"@fixture/root","private":true,"dependencies":{"@fixture/app":"workspace:*"},"devDependencies":{"@fixture/testkit":"workspace:*"}}
+        EOF
+        cat > "$out/apps/cli/package.json" <<'EOF'
+        {"name":"@fixture/dsh","version":"0.0.0","dependencies":{"@fixture/app":"workspace:*"},"devDependencies":{"@fixture/testkit":"workspace:*"}}
+        EOF
+        cat > "$out/packages/app/package.json" <<'EOF'
+        {"name":"@fixture/app","version":"0.0.0","dependencies":{"@fixture/leaf":"workspace:*"},"peerDependencies":{"@fixture/peer":"workspace:*"},"devDependencies":{"@fixture/peer":"workspace:*","@fixture/testkit":"workspace:*"}}
+        EOF
+        cat > "$out/packages/leaf/package.json" <<'EOF'
+        {"name":"@fixture/leaf","version":"0.0.0","devDependencies":{"@fixture/testkit":"workspace:*"}}
+        EOF
+        cat > "$out/packages/peer/package.json" <<'EOF'
+        {"name":"@fixture/peer","version":"0.0.0"}
+        EOF
+        cat > "$out/packages/test-support/testkit/package.json" <<'EOF'
+        {"name":"@fixture/testkit","version":"0.0.0"}
+        EOF
+        cat > "$out/pnpm-workspace.yaml" <<'EOF'
+        packages:
+          - apps/*
+          - packages/*
+        EOF
+        cat > "$out/pnpm-lock.yaml" <<'EOF'
+        lockfileVersion: '9.0'
+
+        importers:
+
+          .:
+            dependencies:
+              '@fixture/app':
+                specifier: workspace:*
+                version: link:packages/app
+            devDependencies:
+              '@fixture/testkit':
+                specifier: workspace:*
+                version: link:packages/test-support/testkit
+
+          apps/cli:
+            dependencies:
+              '@fixture/app':
+                specifier: workspace:*
+                version: link:../../packages/app
+            devDependencies:
+              '@fixture/testkit':
+                specifier: workspace:*
+                version: link:../../packages/test-support/testkit
+
+          packages/app:
+            dependencies:
+              '@fixture/leaf':
+                specifier: workspace:*
+                version: link:../leaf
+            devDependencies:
+              '@fixture/peer':
+                specifier: workspace:*
+                version: link:../peer
+              '@fixture/testkit':
+                specifier: workspace:*
+                version: link:../test-support/testkit
+
+          packages/leaf:
+            devDependencies:
+              '@fixture/testkit':
+                specifier: workspace:*
+                version: link:../test-support/testkit
+
+          packages/peer: {}
+          packages/test-support/testkit: {}
+        packages: {}
+        EOF
+      '';
+    in
+    pkgs.runCommand "dsh-runtime-source-strip-check"
+      {
+        nativeBuildInputs = [
+          pkgs.python3
+          pkgs.jq
+          pkgs.gnugrep
+        ];
+        inherit fixture;
+        script = rootSrc + "/lib/copy-runtime-workspace.py";
+      }
+      ''
+        python3 "$script" --source "$fixture" --out "$TMPDIR/out"
+        test ! -e "$TMPDIR/out/packages/test-support"
+        find "$TMPDIR/out" -path '*/node_modules' -prune -o -name package.json -print \
+          | while IFS= read -r manifest; do
+              jq -e '.devDependencies["@fixture/testkit"] == null' "$manifest" >/dev/null \
+                || { echo "runtime-source-strip: $manifest retains the missing workspace devDependency" >&2; exit 1; }
+            done
+        if grep -q '@fixture/testkit' "$TMPDIR/out/pnpm-lock.yaml"; then
+          echo "runtime-source-strip: lockfile importers retain the missing workspace devDependency" >&2
+          exit 1
+        fi
+        grep -q "'@fixture/peer':" "$TMPDIR/out/pnpm-lock.yaml" \
+          || { echo "runtime-source-strip: lockfile lost a copied workspace devDependency" >&2; exit 1; }
+        grep -q '^  packages/leaf: {}' "$TMPDIR/out/pnpm-lock.yaml" \
+          || { echo "runtime-source-strip: emptied lockfile importer was not normalized" >&2; exit 1; }
+        jq -e '.devDependencies["@fixture/peer"] == "workspace:*" and .peerDependencies["@fixture/peer"] == "workspace:*"' \
+          "$TMPDIR/out/packages/app/package.json" >/dev/null \
+          || { echo "runtime-source-strip: copied peer/dev dependency was dropped" >&2; exit 1; }
+        touch "$out"
+      '';
+
   # Counterexample: a required Web service deliberately left without its
   # provider must fail the boot check with dsh's own fail-loud.  The
   # previous fixture used web-app without dsh-base, but that composition is

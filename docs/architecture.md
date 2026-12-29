@@ -55,7 +55,11 @@ subflake owns those inputs and its own lock.
   node-gyp, and contains the full built tree for tests. It is not a dsh
   profile input.
 - `dsh-runtime-src` copies only the built apps, packages and metadata needed
-  by the `dsh` derivation.
+  by the `dsh` derivation. It drops workspace `devDependencies` entries that
+  point at intentionally absent test-only packages from the copied manifests
+  and lockfile importers, keeping present workspace links and peer metadata
+  intact. This keeps pnpm's frozen-lockfile workspace-link validation valid
+  without adding test-only packages to the runtime closure.
 - `dsh` is the runtime derivation. Its `out` output installs the npm
   production dependency closure; its `profileMeta` output contains the
   small dsh profile-template metadata. The runtime wrapper and
