@@ -1,7 +1,7 @@
 # dsh-nix
 
 Build [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) with Nix and manage profiles and Home Manager configuration declaratively.
-The DSH source is pinned as a flake input; the current package is `0.3.0-rc.4`.
+The DSH source is pinned as a flake input; the current package is `0.4.0-rc.2`.
 
 Supported systems are `x86_64-linux` and `aarch64-linux`. Darwin is not built or tested.
 
@@ -51,7 +51,6 @@ The official installable plugin set is the catalog maintained in `lib/official-b
   - `@deepseek-ai/dsh-timeline`
   - `@deepseek-ai/dsh-office-frame-forwarding-bundle`
   - `@deepseek-ai/dsh-experimental-session-search`
-  - `@deepseek-ai/dsh-experimental-ralph-bundle`
   - `@deepseek-ai/dsh-experimental-terminal-bundle`
   - `@deepseek-ai/dsh-experimental-badge-skill-bundle`
   - `@deepseek-ai/dsh-experimental-session-titles-bundle`

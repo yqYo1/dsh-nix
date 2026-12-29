@@ -15,7 +15,7 @@
 }:
 
 let
-  version = "0.3.0-rc.4";
+  version = "0.4.0-rc.2";
   # The dsh client build embeds the source commit into client artifacts by
   # shelling out to `git rev-parse HEAD`.  The nix
   # build is a gitless tarball with no `git` in the environment, so we feed
@@ -47,8 +47,8 @@ let
     );
 
   pnpmDepsHashes = {
-    x86_64 = "sha256-UPg+i9B2R1of4Ulrv2jbmou/WH9N9P/L9ItynbZYPWE=";
-    aarch64 = "sha256-UPg+i9B2R1of4Ulrv2jbmou/WH9N9P/L9ItynbZYPWE=";
+    x86_64 = "sha256-qXFjxMTc58qLgii/vimhDyhx198V1Rcg5oeeYI5Tak4=";
+    aarch64 = "sha256-qXFjxMTc58qLgii/vimhDyhx198V1Rcg5oeeYI5Tak4=";
   };
 
   pnpmDeps = pnpmDepsFor {
@@ -101,6 +101,10 @@ let
     ];
     inherit pnpmDeps;
     env.DSH_CLIENT_COMMIT_HASH = dshCommitHash;
+    # The default local compiler is tsrs, whose optional npm binary is a
+    # prebuilt executable with a host dynamic loader path.  Select the
+    # supported pure-JavaScript TypeScript 6 compiler instead.
+    env.DSH_TYPESCRIPT_COMPILER = "typescript6";
 
     buildPhase = ''
       runHook preBuild

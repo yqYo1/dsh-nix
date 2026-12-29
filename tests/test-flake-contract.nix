@@ -49,6 +49,7 @@ let
     "runtime-clean"
     "runtime-core-clean"
     "runtime-no-compat-preload"
+    "runtime-source-strip"
     "updater-branch-retry"
     "upstream-e2e-manifest"
   ];
