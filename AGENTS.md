@@ -64,6 +64,12 @@ Upstream built-dsh e2e has directory-specific rules in
 - Automation that is explicitly designed to merge may do so only after its
   defined checks pass. Other automation, including the dsh release updater,
   stops at a Draft PR or a review gate.
+- Advance the `dsh` pin through every supported upstream RC in order. Alpha
+  tags are ignored, but every `dsh-v*-rc.*` tag between the current pin and
+  the newest available RC needs its own CI-created `update-dsh.yml` PR, merged
+  before the next RC is targeted, so the post-merge tag workflow creates each
+  `dsh-<version>` tag. Dispatch `update-dsh.yml` only for the immediate next
+  RC; never pass a newer `dsh_tag` that skips an intermediate RC.
 - Treat `flake.lock` as CI-owned for input updates. Do not run `nix flake update` or otherwise manually refresh existing locked inputs as a normal workflow: `update-flake-lock.yml` owns every root flake input except `dsh` (currently `nixpkgs`, `systems`, `treefmt-nix`, and `flake-parts`), and `update-dsh.yml` owns `dsh` plus the tests lock re-sync. Adding a new input may add only that input's lock entry; do not refresh unrelated existing inputs. Rebasing onto main and resolving lock conflicts by taking main's current lock side are normal git workflow, not manual lock updates; preserve CI-owned lock updates when rebasing. If an input cannot be updated by CI, record the gap in `.agent-notes/problems.md` rather than hand-editing unrelated entries.
 - Before merging any PR, rebase it onto the current base branch, resolve conflicts without reverting CI-owned updates, and verify the rebased head and required checks. Do not merge a branch that is behind the base.
 - Keep authorization boundaries in the workflow: do not add `--admin`, raw
